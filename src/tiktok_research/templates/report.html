@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="vi">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>TikTok DHC {{ week }}</title>
+<style>
+body{font:16px/1.55 "Segoe UI",sans-serif;max-width:920px;margin:32px auto;padding:0 20px;color:#1d2430}
+h1,h2{line-height:1.25} h2{margin-top:36px}
+table{border-collapse:collapse;width:100%} th,td{text-align:left;padding:8px;border-bottom:1px solid #d9dde3;vertical-align:top}
+.warn{background:#fff4d6;padding:12px 18px} .item{border-bottom:1px solid #d9dde3;padding:12px 0} .muted{color:#5b6472}
+</style>
+<h1>Nghiên cứu TikTok cho DHC, tuần {{ week }}</h1>
+{% if warnings %}<div class="warn"><strong>Cần lưu ý</strong><ul>{% for w in warnings %}<li>{{ w }}</li>{% endfor %}</ul></div>{% endif %}
+
+<h2>Ba điểm đáng chú ý</h2>
+{% if brief %}<ol>{% for h in brief.highlights %}<li>{{ h }}</li>{% endfor %}</ol>
+{% else %}<p>Chưa có phần tổng hợp cho tuần này.</p>{% endif %}
+
+<h2>Video nổi bật</h2>
+{% for v in outliers %}<div class="item">
+<a href="{{ v.url }}">@{{ v.username }}</a>, <strong>gấp {{ "%.1f"|format(v.score) }} lần mức thường</strong>{% if v.low_confidence %} (độ tin cậy thấp){% endif %}
+<div class="muted">{{ "{:,}".format(v.views or 0) }} view{% if v.growth is not none %}, {{ "{:,.0f}".format(v.growth) }} view/ngày{% endif %}{% if v.shares_rate is not none %}, share {{ "%.2f"|format(v.shares_rate * 100) }}%{% endif %}{% if v.saves_rate is not none %}, lưu {{ "%.2f"|format(v.saves_rate * 100) }}%{% endif %}{% if v.comments_rate is not none %}, bình luận {{ "%.2f"|format(v.comments_rate * 100) }}%{% endif %}</div>
+{% if v.analysis %}<div>Hook ({{ v.analysis.hook_type }}): {{ v.analysis.hook_speech or v.analysis.hook_text or v.analysis.hook_visual }}</div>
+{% if v.analysis.risks %}<div>Cờ tuân thủ: {{ v.analysis.risks|map(attribute="content")|join("; ") }}. Không dùng làm mẫu.</div>
+{% elif reasons.get(v.video_id) %}<div>Lý do nên xem: {{ reasons[v.video_id] }}</div>{% endif %}{% endif %}
+</div>{% else %}<p>Không có video nào đạt ngưỡng nổi bật.</p>{% endfor %}
+
+<h2>Video nổi bật khác video thường ở đâu</h2>
+{% if findings %}<table><tr><th>Đặc điểm</th><th>Nổi bật</th><th>Đối chứng</th><th>Kết luận</th></tr>
+{% for f in findings[:12] %}<tr><td>{{ f.feature }}</td><td>{{ f.outliers }}/{{ f.pairs }}</td><td>{{ f.controls }}/{{ f.pairs }}</td><td>{{ "Đáng thử" if f.worth_trying else "Quan sát ban đầu" }}</td></tr>{% endfor %}</table>
+{% else %}<p>Chưa có cặp video nào để so sánh.</p>{% endif %}
+
+<h2>Ý tưởng cho DHC</h2>
+{% if brief and brief.ideas %}{% for i in brief.ideas %}<div class="item"><strong>{{ i.hook }}</strong>
+<div>Cảnh quay: {{ i.scene }}</div><div>Thông điệp: {{ i.message }}</div><div>CTA: {{ i.cta }}</div>
+<div>Tham khảo: {% for id in i.reference_video_ids %}<a href="{{ urls[id] }}">video {{ loop.index }}</a> {% endfor %}</div></div>{% endfor %}
+{% else %}<p>Chưa có ý tưởng đạt điều kiện.</p>{% endif %}
+
+{% if own %}<h2>Mốc của kênh DHC</h2><table><tr><th>Kênh</th><th>Số video</th><th>View trung vị</th></tr>
+{% for o in own %}<tr><td>@{{ o.username }}</td><td>{{ o.videos }}</td><td>{{ "{:,.0f}".format(o.median) }}</td></tr>{% endfor %}</table>{% endif %}
+
+<h2>Chi phí và giới hạn</h2>
+<p>Tháng này, trước khi trừ credit: Apify ${{ "%.2f"|format(cost.apify) }}, Gemini ${{ "%.2f"|format(cost.gemini) }}.</p>
+<ul>{% for l in limits %}<li>{{ l }}</li>{% endfor %}</ul>
+</html>
