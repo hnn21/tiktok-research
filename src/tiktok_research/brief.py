@@ -84,7 +84,7 @@ def make_brief(
     try:
         result = gateway.generate(prompt, WeeklyBrief)
     except (TemporaryAIError, errors.APIError) as exc:
-        settle(conn, run_id, 0, 0, str(exc))
+        settle(conn, run_id, 0, 0, type(exc).__name__)
         raise
     settle(conn, run_id, 1, g.cost(result.input_tokens, result.output_tokens))
     brief = filter_brief(WeeklyBrief.model_validate_json(result.text), set(videos), terms)

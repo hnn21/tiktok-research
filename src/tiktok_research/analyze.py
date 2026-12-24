@@ -12,6 +12,7 @@ from tiktok_research.budget import reserve, settle
 from tiktok_research.config import Settings
 from tiktok_research.db import iso
 from tiktok_research.gateways import TemporaryAIError
+from tiktok_research.jobs import Progress
 from tiktok_research.schema import RiskFlag, VideoAnalysis
 
 PROMPT = """Bạn phân tích cấu trúc một video TikTok về mỹ phẩm tại Việt Nam.
@@ -69,6 +70,7 @@ def add_term_risks(
 def analyze_week(
     conn: sqlite3.Connection, gateway, settings: Settings,
     terms: list[tuple[str, str]], week: str, videos_dir: Path, now: datetime,
+    progress: Progress = lambda done, total: None,
 ) -> dict[str, int]:
     g = settings.gemini
     counts = {"ok": 0, "invalid": 0, "deferred": 0}
@@ -79,10 +81,10 @@ def analyze_week(
            ORDER BY s.video_id""",
         (week,),
     ).fetchall()
-    for row in rows:
+    rows = [r for r in rows if (videos_dir / f"{r['id']}.mp4").exists()]
+    for index, row in enumerate(rows):
+        progress(index, len(rows))
         path = videos_dir / f"{row['id']}.mp4"
-        if not path.exists():
-            continue
         month_count = conn.execute(
             "SELECT COUNT(*) FROM analyses WHERE created_at LIKE ?", (iso(now)[:7] + "%",)
         ).fetchone()[0]
@@ -104,7 +106,7 @@ def analyze_week(
                 except ValidationError:
                     continue
         except (TemporaryAIError, errors.APIError, ValueError) as exc:
-            settle(conn, run_id, 0, 0, f"{row['id']}: {exc}")
+            settle(conn, run_id, 0, 0, f"{row['id']}: {type(exc).__name__}")
             counts["deferred"] += 1
             continue
         if analysis:
@@ -117,4 +119,5 @@ def analyze_week(
                  g.model, g.prompt_version, iso(now)),
             )
         counts[status] += 1
+    progress(len(rows), len(rows))
     return counts

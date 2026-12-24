@@ -5,7 +5,7 @@ from openpyxl import load_workbook
 from tests.helpers import NOW, ROOT, FakeApify, FakeGemini, item
 from tests.test_analyze import GOOD
 from tests.test_brief import BRIEF
-from tiktok_research.cli import App
+from tiktok_research.pipeline import App
 
 
 def make_app(tmp_path):
@@ -23,11 +23,11 @@ def make_app(tmp_path):
     return app
 
 
-def test_weekly_creates_reports_and_keeps_manual_sheet(tmp_path):
+def test_weekly_creates_reports_and_keeps_trend_sheet(tmp_path):
     app = make_app(tmp_path)
     app.weekly()
     html = (tmp_path / "reports/tiktok-2027-W02.html").read_text(encoding="utf-8")
-    assert "gấp 9.0 lần" in html
+    assert "gấp 9,0 lần" in html
     assert "Hỏi về cặn" in html
     assert "Quan sát ban đầu" in html
     assert "@own" in html
@@ -36,14 +36,14 @@ def test_weekly_creates_reports_and_keeps_manual_sheet(tmp_path):
     book = load_workbook(path)
     caption = book["Video"]["L2"]
     assert (caption.data_type, caption.value) == ("s", '=HYPERLINK("x")<script>')
-    book["Thử nghiệm"].append(["2027-01-14", "Ý tưởng 1", "", 1000, 20, 3, ""])
+    book["Xu hướng"].append(["2027-01-14", "Xu hướng 1", "", ""])
     book.save(path)
 
     app.week = "2027-W03"
     app.report()
-    kept = load_workbook(tmp_path / "reports/tiktok-2027-W03.xlsx")["Thử nghiệm"]
-    assert [c.value for c in kept[2]][:4] == ["2027-01-14", "Ý tưởng 1", None, 1000]
-    assert "Ý tưởng 1" not in "".join(app.gemini.prompts)
+    kept = load_workbook(tmp_path / "reports/tiktok-2027-W03.xlsx")["Xu hướng"]
+    assert [c.value for c in kept[2]][:2] == ["2027-01-14", "Xu hướng 1"]
+    assert "Xu hướng 1" not in "".join(app.gemini.prompts)
 
 
 def test_weekly_rerun_costs_nothing(tmp_path):

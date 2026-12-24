@@ -8,6 +8,7 @@ import httpx
 from tiktok_research.budget import run_actor, spent
 from tiktok_research.config import Settings
 from tiktok_research.db import iso
+from tiktok_research.jobs import Progress
 
 
 def pending(conn: sqlite3.Connection, week: str, videos_dir: Path) -> list[sqlite3.Row]:
@@ -45,11 +46,13 @@ def affordable(
 def download_week(
     conn: sqlite3.Connection, gateway, settings: Settings, week: str,
     channel_count: int, videos_dir: Path, now: datetime,
+    progress: Progress = lambda done, total: None,
 ) -> dict[str, int]:
     waiting = pending(conn, week, videos_dir)
     todo = waiting[: affordable(conn, settings, channel_count, now)]
     skipped = len(waiting) - len(todo)
     total = len(todo)
+    progress(0, total)
     for _ in range(2):
         todo = todo[: affordable(conn, settings, channel_count, now)]
         if not todo:
@@ -68,7 +71,10 @@ def download_week(
             try:
                 gateway.fetch_file(link, videos_dir / f"{video_id}.mp4")
             except (httpx.HTTPError, ValueError, OSError) as exc:
-                print(f"Tải lỗi {video_id}: {exc}")
+                print(f"Tải lỗi {video_id}: {type(exc).__name__}")
+            progress(total - sum(
+                not (videos_dir / f"{r['video_id']}.mp4").exists() for r in todo
+            ), total)
         todo = [r for r in todo if not (videos_dir / f"{r['video_id']}.mp4").exists()]
     with conn:
         conn.executemany(

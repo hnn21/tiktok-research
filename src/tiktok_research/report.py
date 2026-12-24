@@ -1,4 +1,6 @@
+import json
 import sqlite3
+from dataclasses import asdict
 from datetime import datetime
 from pathlib import Path
 from statistics import median
@@ -10,13 +12,14 @@ from openpyxl.styles import Font
 from tiktok_research.budget import spent
 from tiktok_research.compare import Finding
 from tiktok_research.config import Settings
-from tiktok_research.schema import VideoAnalysis, WeeklyBrief
+from tiktok_research.db import iso
+from tiktok_research.experiments import list_experiments
+from tiktok_research.formats import FILTERS
+from tiktok_research.schema import WeeklyBrief
 from tiktok_research.score import load_stats
 
-MANUAL_SHEETS = {
-    "Thử nghiệm": ["Ngày", "Ý tưởng", "Link video", "View", "Click", "Đơn hàng", "Ghi chú"],
-    "Xu hướng": ["Ngày", "Xu hướng trên Creative Center", "Link", "Ghi chú"],
-}
+TREND_SHEET = "Xu hướng"
+TREND_HEADER = ["Ngày", "Xu hướng trên Creative Center", "Link", "Ghi chú"]
 LIMITS = [
     "Kết quả là giả thuyết để quay thử, không chứng minh nguyên nhân viral.",
     "Video chạy quảng cáo nhưng không được TikTok gắn cờ vẫn có thể lọt vào.",
@@ -59,9 +62,8 @@ def selected_videos(conn: sqlite3.Connection, week: str) -> list[dict]:
                 r[key] / r["views"] if r["views"] and r[key] is not None else None
             )
         item["growth"] = daily_growth(conn, r["video_id"], r["created_at"])
-        item["analysis"] = (
-            VideoAnalysis.model_validate_json(r["result_json"]) if r["result_json"] else None
-        )
+        text = item.pop("result_json")
+        item["analysis"] = json.loads(text) if text else None
         videos.append(item)
     return videos
 
@@ -98,19 +100,42 @@ def build_context(
         views = [s.views for s in stats if s.username == name]
         own.append({"username": name, "videos": len(views), "median": median(views)})
     return {
-        "week": week, "warnings": warnings, "limits": LIMITS, "brief": brief,
+        "week": week, "created_at": iso(now), "warnings": warnings, "limits": LIMITS,
+        "brief": brief.model_dump() if brief else None,
         "outliers": [v for v in videos if v["role"] == "outlier"], "videos": videos,
-        "findings": findings, "own": own,
+        "findings": [asdict(f) | {"difference": f.difference} for f in findings], "own": own,
         "reasons": {w.video_id: w.reason for w in brief.watch_reasons} if brief else {},
         "urls": {v["video_id"]: v["url"] for v in videos},
         "cost": {"apify": spent(conn, "apify", now), "gemini": spent(conn, "gemini", now)},
     }
 
 
-def write_html(context: dict, path: Path) -> None:
+def save_report(conn: sqlite3.Connection, context: dict) -> None:
+    with conn:
+        conn.execute(
+            "INSERT OR REPLACE INTO reports VALUES(?,?,?)",
+            (context["week"], context["created_at"], json.dumps(context, ensure_ascii=False)),
+        )
+
+
+def load_report(conn: sqlite3.Connection, week: str) -> dict | None:
+    row = conn.execute("SELECT data_json FROM reports WHERE week=?", (week,)).fetchone()
+    return json.loads(row["data_json"]) if row else None
+
+
+def report_weeks(conn: sqlite3.Connection) -> list[str]:
+    return [r["week"] for r in conn.execute("SELECT week FROM reports ORDER BY week DESC")]
+
+
+def render_html(context: dict) -> str:
     env = Environment(loader=PackageLoader("tiktok_research"), autoescape=True)
+    env.filters.update(FILTERS)
+    return env.get_template("report.html").render(context)
+
+
+def write_html(context: dict, path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(env.get_template("report.html").render(context), encoding="utf-8")
+    path.write_text(render_html(context), encoding="utf-8")
 
 
 def add_rows(sheet, header: list[str], rows: list[list]) -> None:
@@ -124,20 +149,18 @@ def add_rows(sheet, header: list[str], rows: list[list]) -> None:
     sheet.freeze_panes = "A2"
 
 
-def manual_rows(folder: Path) -> dict[str, list[list]]:
+def trend_rows(folder: Path) -> list[list]:
+    """Sheet Xu hướng vẫn nhập tay trong Excel nên phải chép sang file mới."""
     files = sorted(folder.glob("tiktok-*.xlsx"))
     if not files:
-        return {}
+        return []
     book = load_workbook(files[-1])
-    return {
-        name: [list(r) for r in book[name].iter_rows(values_only=True)]
-        for name in MANUAL_SHEETS if name in book.sheetnames
-    }
+    if TREND_SHEET not in book.sheetnames:
+        return []
+    return [list(r) for r in book[TREND_SHEET].iter_rows(min_row=2, values_only=True)]
 
 
-def write_excel(context: dict, path: Path) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    kept = manual_rows(path.parent)
+def build_workbook(context: dict, experiments: list[dict], trends: list[list]) -> Workbook:
     book = Workbook()
     videos = book.active
     videos.title = "Video"
@@ -154,25 +177,45 @@ def write_excel(context: dict, path: Path) -> None:
         book.create_sheet("Phân tích"),
         ["ID", "Hook", "Lời hook", "Chữ hook", "Hình hook", "Định dạng", "CTA", "Cấu trúc",
          "Sản phẩm", "Lợi ích", "Ưu đãi", "Phản đối", "Cờ tuân thủ", "Mức chắc chắn", "Chưa rõ"],
-        [[v["video_id"], a.hook_type, a.hook_speech, a.hook_text, a.hook_visual, a.format, a.cta,
-          "\n".join(f"{s.start_second:g}-{s.end_second:g}s {s.kind}: {s.summary}" for s in a.segments),
-          ", ".join(a.products), ", ".join(a.main_benefits), a.offer, ", ".join(a.objections),
-          "\n".join(f"{r.content} ({r.reason})" for r in a.risks), a.confidence, a.unclear]
+        [[v["video_id"], a["hook_type"], a["hook_speech"], a["hook_text"], a["hook_visual"],
+          a["format"], a["cta"],
+          "\n".join(
+              f"{s['start_second']:g}-{s['end_second']:g}s {s['kind']}: {s['summary']}"
+              for s in a["segments"]
+          ),
+          ", ".join(a["products"]), ", ".join(a["main_benefits"]), a["offer"],
+          ", ".join(a["objections"]),
+          "\n".join(f"{r['content']} ({r['reason']})" for r in a["risks"]),
+          a["confidence"], a["unclear"]]
          for v in context["videos"] if (a := v["analysis"])],
     )
     add_rows(
         book.create_sheet("So sánh"),
         ["Đặc điểm", "Nổi bật", "Đối chứng", "Số cặp", "Số kênh", "Chênh lệch", "Kết luận"],
-        [[f.feature, f.outliers, f.controls, f.pairs, f.channels, f.difference,
-          "Đáng thử" if f.worth_trying else "Quan sát ban đầu"] for f in context["findings"]],
+        [[f["feature"], f["outliers"], f["controls"], f["pairs"], f["channels"],
+          f["difference"], "Đáng thử" if f["worth_trying"] else "Quan sát ban đầu"]
+         for f in context["findings"]],
     )
-    for name, header in MANUAL_SHEETS.items():
-        rows = kept.get(name) or [header]
-        add_rows(book.create_sheet(name), rows[0], rows[1:])
+    add_rows(
+        book.create_sheet("Thử nghiệm"),
+        ["Ý tưởng", "Trạng thái", "Ngày đăng", "Link video", "Pháp lý duyệt ngày", "Ngày đo",
+         "View", "Click", "Đơn hàng", "Tỷ lệ click", "Tỷ lệ đơn", "Ghi chú",
+         "Bản xuất từ app. Sửa ở đây không cập nhật app."],
+        [[e["name"], e["status"], e["posted_on"], e["video_url"], e["legal_ok_on"],
+          e["measured_on"], e["views"], e["clicks"], e["orders"], e["click_rate"],
+          e["order_rate"], e["note"]] for e in experiments],
+    )
+    add_rows(book.create_sheet(TREND_SHEET), TREND_HEADER, trends)
+    return book
+
+
+def write_excel(conn: sqlite3.Connection, context: dict, path: Path) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    book = build_workbook(context, list_experiments(conn), trend_rows(path.parent))
     temp = path.with_suffix(".tmp")
     book.save(temp)
     try:
         temp.replace(path)
     except PermissionError as exc:
         temp.unlink()
-        raise RuntimeError(f"Hãy đóng {path.name} trong Excel rồi chạy lại lệnh report") from exc
+        raise RuntimeError(f"Hãy đóng {path.name} trong Excel rồi chạy lại") from exc

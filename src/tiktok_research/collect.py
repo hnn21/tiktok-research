@@ -19,17 +19,6 @@ METRICS = {
 }
 
 
-def sync_channels(conn: sqlite3.Connection, channels: list[Channel]) -> None:
-    with conn:
-        conn.execute("UPDATE channels SET active=0")
-        conn.executemany(
-            "INSERT INTO channels(username, grp, product, active) VALUES(?,?,?,1)"
-            " ON CONFLICT(username) DO UPDATE SET"
-            " grp=excluded.grp, product=excluded.product, active=1",
-            [(c.username, c.group, c.product) for c in channels],
-        )
-
-
 def check_schema(items: list[dict]) -> None:
     for item in items:
         missing = [k for k in REQUIRED if not item.get(k)]
@@ -70,19 +59,38 @@ def store(conn: sqlite3.Connection, username: str, item: dict, scanned_at: str) 
     )
 
 
-def collect(
-    conn: sqlite3.Connection, gateway, settings: Settings, channels: list[Channel],
-    now: datetime, force: bool = False,
-) -> dict[str, str]:
-    """Quét các kênh chưa thành công trong tuần. Trả về {kênh lỗi: lý do}."""
-    week = week_of(now)
-    sync_channels(conn, channels)
+def scan_plan(
+    conn: sqlite3.Connection, settings: Settings, channels: list[Channel], week: str,
+    force: bool = False,
+) -> dict[int, list[str]]:
+    """Kênh còn phải quét trong tuần, gom theo số video mỗi kênh."""
     done = {
         r["username"]
         for r in conn.execute(
             "SELECT username FROM channel_scans WHERE week=? AND ok=1", (week,)
         )
     }
+    seen = {r[0] for r in conn.execute("SELECT username FROM channel_scans WHERE ok=1")}
+    groups: dict[int, list[str]] = defaultdict(list)
+    for c in channels:
+        if c.username in done and not force:
+            continue
+        default = (
+            settings.apify.results_per_channel
+            if c.username in seen
+            else settings.apify.first_results_per_channel
+        )
+        groups[c.limit or default].append(c.username)
+    return groups
+
+
+def collect(
+    conn: sqlite3.Connection, gateway, settings: Settings, channels: list[Channel],
+    now: datetime, force: bool = False,
+) -> dict[str, str]:
+    """Quét các kênh chưa thành công trong tuần. Trả về {kênh lỗi: lý do}."""
+    week = week_of(now)
+    groups = scan_plan(conn, settings, channels, week, force)
     previous = {
         r["username"]: r["last"]
         for r in conn.execute(
@@ -90,16 +98,6 @@ def collect(
             " WHERE ok=1 GROUP BY username"
         )
     }
-    groups: dict[int, list[str]] = defaultdict(list)
-    for c in channels:
-        if c.username in done and not force:
-            continue
-        default = (
-            settings.apify.results_per_channel
-            if c.username in previous
-            else settings.apify.first_results_per_channel
-        )
-        groups[c.limit or default].append(c.username)
 
     failures: dict[str, str] = {}
     scanned_at = iso(now)

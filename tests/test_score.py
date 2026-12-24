@@ -1,8 +1,7 @@
 from datetime import timedelta
 
-from tests.helpers import CHANNELS, NOW, SETTINGS, WEEK, FakeApify, item
+from tests.helpers import CHANNELS, NOW, SETTINGS, WEEK, FakeApify, fresh_db, item
 from tiktok_research.collect import collect
-from tiktok_research.db import connect
 from tiktok_research.score import VideoStat, bucket, fill_selection, load_stats, score_all
 
 CFG = SETTINGS.select
@@ -29,7 +28,7 @@ def test_falls_back_to_all_ages_then_gives_up():
 
 
 def seeded():
-    conn = connect(":memory:")
+    conn = fresh_db()
     videos = [item("90", views=900), item("80", views=800), item("70", views=700)]
     videos += [item(str(i), views=100, days=4 + i / 10) for i in range(8)]
     videos += [item("51", views=9000, isAd=True), item("52", views=9000, isPinned=True)]

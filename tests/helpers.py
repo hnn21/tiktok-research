@@ -2,6 +2,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from tiktok_research.config import Channel, load_settings
+from tiktok_research.db import connect
 from tiktok_research.gateways import ActorResult, Generation
 
 ROOT = Path(__file__).parents[1]
@@ -12,6 +13,16 @@ CHANNELS = [
     Channel(username="a", group="brand", product="tay_trang"),
     Channel(username="own", group="dhc", product="tay_trang"),
 ]
+
+
+def fresh_db(path=":memory:"):
+    conn = connect(path)
+    with conn:
+        conn.executemany(
+            "INSERT INTO channels(username, grp, product) VALUES(?,?,?)",
+            [(c.username, c.group, c.product) for c in CHANNELS],
+        )
+    return conn
 
 
 def item(video_id, username="a", days=5.0, views=100, **extra):

@@ -82,7 +82,8 @@ def run_actor(
         result = gateway.run(actor, run_input, max_charge_usd=remaining)
     except Exception as exc:
         # Không biết đã bị tính bao nhiêu nên giữ nguyên mức ước tính.
-        settle(conn, run_id, 0, estimate, str(exc))
+        # Chỉ lưu loại lỗi: nội dung lỗi mạng có thể chứa khóa trong đường link.
+        settle(conn, run_id, 0, estimate, type(exc).__name__)
         raise ApifyError(f"Apify lỗi ở bước {step}: {exc}") from exc
     cost = max(result.usage_usd, len(result.items) * unit_usd)
     error = None if result.status == "SUCCEEDED" else f"Trạng thái {result.status}"
