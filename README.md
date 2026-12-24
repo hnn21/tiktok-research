@@ -35,3 +35,18 @@ uv run pytest -q
 ```
 
 Kiểm thử dùng dịch vụ giả lập và không phát sinh phí.
+
+## Tình trạng và việc tiếp theo
+
+Phần lõi và web app đã xong trên nhánh `webapp`, mới kiểm thử với dịch vụ giả lập. Việc còn lại:
+
+1. Điền khóa vào `.env`, rồi chạy thử Apify và Gemini thật với 2 kênh. Xem cách đọc kết quả ở Task 3 trong `docs/superpowers/plans/2026-12-24-tiktok-research-lean.md`.
+2. Trong lần thử đó, kiểm tra thêm: bao nhiêu video có sẵn phụ đề, và độ phân giải thấp có làm AI đọc sai chữ không. Kết quả quyết định có thêm tầng đọc phụ đề trước khi tải video hay không.
+3. Marketing chốt 15 kênh. Pháp chế xác nhận trước khi bật lịch tự động.
+
+Thiết kế và kế hoạch nằm trong `docs/superpowers/`.
+
+## Dùng trên nhiều máy
+
+- Chỉ quét thật trên một máy. Mỗi máy ghi chi phí riêng, nên quét ở hai nơi có thể vượt trần tháng.
+- `.env` và `data/` không đi theo git. Muốn chuyển dữ liệu, tắt app rồi chép `data/research.db`.
