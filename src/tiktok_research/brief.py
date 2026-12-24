@@ -2,11 +2,14 @@ import json
 import sqlite3
 from datetime import datetime
 
+from google.genai import errors
+
 from tiktok_research.analyze import find_terms
-from tiktok_research.budget import ensure, record
+from tiktok_research.budget import reserve, settle
 from tiktok_research.compare import Finding
 from tiktok_research.config import Settings
 from tiktok_research.db import iso
+from tiktok_research.gateways import TemporaryAIError
 from tiktok_research.schema import VideoAnalysis, WeeklyBrief
 
 PROMPT = """Bạn viết báo cáo nội dung TikTok hằng tuần cho đội DHC, nhóm tẩy trang và dưỡng môi.
@@ -74,10 +77,16 @@ def make_brief(
     }
     prompt = PROMPT + json.dumps(data, ensure_ascii=False)
     g = settings.gemini
-    ensure(conn, "gemini", g.cost(len(prompt), g.expected_output_tokens),
-           g.monthly_cap_usd, now)
-    result = gateway.generate(prompt, WeeklyBrief)
-    record(conn, "brief", "gemini", now, 1, g.cost(result.input_tokens, result.output_tokens))
+    run_id = reserve(
+        conn, "brief", "gemini", g.cost(len(prompt), g.expected_output_tokens),
+        g.monthly_cap_usd, now,
+    )
+    try:
+        result = gateway.generate(prompt, WeeklyBrief)
+    except (TemporaryAIError, errors.APIError) as exc:
+        settle(conn, run_id, 0, 0, str(exc))
+        raise
+    settle(conn, run_id, 1, g.cost(result.input_tokens, result.output_tokens))
     brief = filter_brief(WeeklyBrief.model_validate_json(result.text), set(videos), terms)
     with conn:
         conn.execute(

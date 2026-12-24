@@ -43,22 +43,48 @@ def record(
         )
 
 
+def reserve(
+    conn: sqlite3.Connection, step: str, provider: str, estimate: float, cap: float,
+    now: datetime,
+) -> int:
+    """Ghi mức ước tính trước khi gọi, để tắt máy giữa chừng vẫn không sót chi phí."""
+    ensure(conn, provider, estimate, cap, now)
+    with conn:
+        return conn.execute(
+            "INSERT INTO runs(step, provider, at, results, cost_usd, state, job_id)"
+            " VALUES(?,?,?,0,?,'reserved',(SELECT id FROM jobs WHERE status='running'))",
+            (step, provider, iso(now), estimate),
+        ).lastrowid
+
+
+def settle(
+    conn: sqlite3.Connection, run_id: int, results: int, cost: float,
+    error: str | None = None,
+) -> None:
+    with conn:
+        conn.execute(
+            "UPDATE runs SET results=?, cost_usd=?, error=?, state='final' WHERE id=?",
+            (results, cost, error, run_id),
+        )
+
+
 def run_actor(
     conn: sqlite3.Connection, gateway, settings: Settings, step: str, actor: str,
     run_input: dict, expected: int, unit_usd: float, now: datetime,
 ) -> ActorResult:
     """Chạy Apify trong trần tháng và luôn ghi chi phí theo mức thận trọng."""
     estimate = expected * unit_usd
-    cap = settings.apify.monthly_cap_usd
-    ensure(conn, "apify", estimate, cap, now)
-    remaining = cap - spent(conn, "apify", now)
+    remaining = settings.apify.monthly_cap_usd - spent(conn, "apify", now)
+    run_id = reserve(
+        conn, step, "apify", estimate, settings.apify.monthly_cap_usd, now
+    )
     try:
         result = gateway.run(actor, run_input, max_charge_usd=remaining)
     except Exception as exc:
-        # Không biết đã bị tính bao nhiêu nên ghi đủ mức ước tính.
-        record(conn, step, "apify", now, 0, estimate, str(exc))
+        # Không biết đã bị tính bao nhiêu nên giữ nguyên mức ước tính.
+        settle(conn, run_id, 0, estimate, str(exc))
         raise ApifyError(f"Apify lỗi ở bước {step}: {exc}") from exc
     cost = max(result.usage_usd, len(result.items) * unit_usd)
     error = None if result.status == "SUCCEEDED" else f"Trạng thái {result.status}"
-    record(conn, step, "apify", now, len(result.items), cost, error)
+    settle(conn, run_id, len(result.items), cost, error)
     return result

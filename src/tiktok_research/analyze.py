@@ -8,7 +8,7 @@ from pathlib import Path
 from google.genai import errors
 from pydantic import ValidationError
 
-from tiktok_research.budget import ensure, record
+from tiktok_research.budget import reserve, settle
 from tiktok_research.config import Settings
 from tiktok_research.db import iso
 from tiktok_research.gateways import TemporaryAIError
@@ -92,20 +92,19 @@ def analyze_week(
         estimate = g.cost(
             int((row["duration"] or 60) * g.tokens_per_second), g.expected_output_tokens
         )
-        analysis = None
+        analysis = run_id = None
         try:
             for _ in range(2):
-                ensure(conn, "gemini", estimate, g.monthly_cap_usd, now)
+                run_id = reserve(conn, "analyze", "gemini", estimate, g.monthly_cap_usd, now)
                 result = gateway.generate(build_prompt(row), VideoAnalysis, path)
-                record(conn, "analyze", "gemini", now, 1,
-                       g.cost(result.input_tokens, result.output_tokens))
+                settle(conn, run_id, 1, g.cost(result.input_tokens, result.output_tokens))
                 try:
                     analysis = VideoAnalysis.model_validate_json(result.text)
                     break
                 except ValidationError:
                     continue
         except (TemporaryAIError, errors.APIError, ValueError) as exc:
-            record(conn, "analyze", "gemini", now, 0, 0, f"{row['id']}: {exc}")
+            settle(conn, run_id, 0, 0, f"{row['id']}: {exc}")
             counts["deferred"] += 1
             continue
         if analysis:
