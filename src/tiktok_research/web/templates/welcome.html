@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Báo cáo{% endblock %}
+{% block main %}
+<h1>Chưa có báo cáo nào</h1>
+{% for m in startup %}<p class="notice">{{ m }}</p>{% endfor %}
+<ol class="setup">
+  <li><strong>Thêm kênh cần theo dõi</strong><span>{% if channel_count %}Đang theo dõi {{ channel_count }} kênh. <a href="/kenh">Xem danh sách</a>{% else %}Nên có khoảng 15 kênh. <a href="/kenh">Thêm kênh</a>{% endif %}</span></li>
+  <li><strong>Điền khóa Apify và Gemini</strong><span>{% if keys_ready %}Đã có đủ khóa.{% else %}IT điền vào file <code>.env</code> trong thư mục app.{% endif %}</span></li>
+  <li><strong>Quét lần đầu</strong><span>Bạn sẽ thấy chi phí dự kiến trước khi xác nhận. <a href="/chay">Mở Chạy quét</a></span></li>
+</ol>
+{% endblock %}

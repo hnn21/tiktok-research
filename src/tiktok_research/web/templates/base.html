@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}{% endblock %} · TikTok Research</title>
+<link rel="stylesheet" href="/static/app.css">
+<script src="/static/app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#noi-dung">Tới nội dung</a>
+<header class="top"><div class="wrap">
+  <span class="brand">TikTok Research</span>
+  <nav aria-label="Chính">
+    {% for key, href, label in [("report", "/", "Báo cáo"), ("channels", "/kenh", "Kênh"), ("runs", "/chay", "Chạy quét"), ("experiments", "/thu-nghiem", "Thử nghiệm")] %}
+    <a href="{{ href }}"{% if active == key %} aria-current="page"{% endif %}>{{ label }}</a>
+    {% endfor %}
+  </nav>
+  <span class="spend" title="Chi phí đã ghi nhận trong tháng, trước khi trừ credit">Tháng này: Apify {{ month.apify|usd }} / {{ month.apify_cap|usd }} · Gemini {{ month.gemini|usd }} / {{ month.gemini_cap|usd }}</span>
+</div></header>
+<div id="job" class="job" data-running="{{ job.id if job else '' }}"{% if not job %} hidden{% endif %}><div class="wrap">
+  <span id="job-text" role="status">{% if job %}{{ "Đang dừng" if job.stopping else "Đang chạy" }}: {{ job.label }}{% endif %}</span>
+  {% if active != "runs" %}<a href="/chay">Xem tiến độ</a>{% endif %}
+</div></div>
+<main id="noi-dung" class="wrap">
+  {% if message %}<p class="notice" role="status">{{ message }}</p>{% endif %}
+  {% block main %}{% endblock %}
+</main>
+</body>
+</html>

@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% import "macros.html" as m %}
+{% block title %}Sửa kênh{% endblock %}
+{% block main %}
+<p><a href="/kenh">← Danh sách kênh</a></p>
+<h1>@{{ row.username }}</h1>
+<p class="muted">Kênh đã đổi tên? Hãy tạm dừng kênh này rồi thêm tên mới để không trộn lịch sử.</p>
+<form method="post" action="/kenh/{{ row.username }}" class="grid" novalidate><input type="hidden" name="csrf" value="{{ csrf }}">
+{{ m.channel_fields(values, errors, groups, products, default_limit) }}
+<div class="wide"><button class="primary">Lưu kênh</button></div></form>
+{% endblock %}

@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% import "macros.html" as m %}
+{% block title %}Kênh{% endblock %}
+{% block main %}
+<h1>Kênh theo dõi</h1>
+<p class="muted">{{ active_count }} kênh đang theo dõi, phí quét khoảng {{ monthly|usd }} mỗi tháng.</p>
+{% if active_count > 15 %}<p class="warn">Bạn đang theo dõi hơn 15 kênh. App có thể chạm trần chi phí trước cuối tháng.</p>{% endif %}
+<details class="panel"{% if errors or not rows %} open{% endif %}><summary>Thêm kênh</summary>
+<form method="post" action="/kenh" class="grid" novalidate><input type="hidden" name="csrf" value="{{ csrf }}">
+{{ m.text("Tên hoặc link kênh", "username", values, errors, "Ví dụ @ten_kenh") }}
+{{ m.channel_fields(values, errors, groups, products, default_limit) }}
+<div class="wide"><button class="primary">Lưu kênh</button></div></form></details>
+{% if rows %}
+<table class="cards"><thead><tr><th>Kênh</th><th>Nhóm</th><th>Sản phẩm</th><th>Video mỗi lần</th><th>Lần quét gần nhất</th><th>Trạng thái</th><th><span class="sr">Thao tác</span></th></tr></thead><tbody>
+{% for r in rows %}<tr{% if not r.active %} class="paused"{% endif %}>
+<td data-label="Kênh"><a href="https://www.tiktok.com/@{{ r.username }}" target="_blank" rel="noreferrer">@{{ r.username }}</a></td>
+<td data-label="Nhóm">{{ groups[r.grp] }}</td><td data-label="Sản phẩm">{{ r.product }}</td>
+<td data-label="Video mỗi lần">{{ r.per_scan or default_limit }}</td>
+<td data-label="Lần quét gần nhất">{% if r.scanned_at %}{{ r.scanned_at|moment }}{% if r.ok %}, {{ r["items"] }} video{% else %}<span class="error">{{ r.error }}</span>{% endif %}{% if r.gap %}<span class="error">Có thể đã sót video, hãy tăng số video mỗi lần</span>{% endif %}{% else %}Chưa quét{% endif %}</td>
+<td data-label="Trạng thái">{{ "Đang theo dõi" if r.active else "Tạm dừng" }}</td>
+<td class="row-actions"><a href="/kenh/{{ r.username }}" aria-label="Sửa @{{ r.username }}">Sửa</a>
+<form method="post" action="/kenh/{{ r.username }}/trang-thai"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="active" value="{{ 0 if r.active else 1 }}"><button class="link" aria-label="{{ 'Tạm dừng' if r.active else 'Theo dõi lại' }} @{{ r.username }}">{{ "Tạm dừng" if r.active else "Theo dõi lại" }}</button></form></td>
+</tr>{% endfor %}</tbody></table>
+{% endif %}
+{% endblock %}
