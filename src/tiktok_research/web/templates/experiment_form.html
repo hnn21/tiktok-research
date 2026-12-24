@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% import "macros.html" as m %}
+{% block title %}{{ item.name if item else "Thêm thử nghiệm" }}{% endblock %}
+{% block main %}
+<p><a href="/thu-nghiem">← Danh sách thử nghiệm</a></p>
+<h1>{{ item.name if item else "Thêm thử nghiệm" }}</h1>
+{% if item and item.week %}<p class="muted">Từ <a href="/bao-cao/{{ item.week }}">báo cáo {{ item.week }}</a>{% for u in item.reference_urls %} · <a href="{{ u }}" target="_blank" rel="noreferrer">Video tham khảo {{ loop.index }}</a>{% endfor %}</p>{% endif %}
+<form method="post" class="grid" novalidate><input type="hidden" name="csrf" value="{{ csrf }}">
+<h2>Ý tưởng</h2>
+<div class="wide">{{ m.text("Tên", "name", values, errors) }}</div>
+{{ m.area("Hook", "hook", values, errors) }}{{ m.area("Cảnh quay", "scene", values, errors) }}{{ m.area("Thông điệp", "message", values, errors) }}
+{{ m.text("CTA", "cta", values, errors) }}
+<h2>Thực hiện</h2>
+<div class="field"><label for="status">Trạng thái</label><select {{ m.attrs(errors, "status") }}>{% for s in statuses %}<option{% if values.status == s %} selected{% endif %}>{{ s }}</option>{% endfor %}</select>{{ m.error(errors, "status") }}</div>
+<div class="field check"><label><input type="checkbox" name="legal_ok" value="1"{% if values.legal_ok %} checked{% endif %}> Pháp lý đã duyệt kịch bản</label><span class="hint">{% if item and item.legal_ok_on %}Xác nhận ngày {{ item.legal_ok_on|day }}{% else %}Cần có trước khi đăng video{% endif %}</span></div>
+{{ m.text("Ngày đăng", "posted_on", values, errors, type="date") }}
+{{ m.text("Link video của công ty", "video_url", values, errors, type="url") }}
+<h2>Kết quả</h2>
+{{ m.text("Ngày đo", "measured_on", values, errors, type="date") }}
+{{ m.text("View", "views", values, errors) }}{{ m.text("Click", "clicks", values, errors) }}{{ m.text("Đơn hàng", "orders", values, errors, "Để trống nếu chưa có") }}
+{{ m.area("Ghi chú", "note", values, errors) }}
+<div class="wide actions"><button class="primary">Lưu thử nghiệm</button>{% if item %}<button type="button" class="danger" data-dialog="xoa">Xóa thử nghiệm</button>{% endif %}</div></form>
+<p class="muted">Số liệu ở đây chỉ lưu trên máy này và không được gửi cho AI.</p>
+{% if item %}<dialog id="xoa" aria-labelledby="xoa-tieu-de"><h2 id="xoa-tieu-de">Xóa “{{ item.name }}”?</h2><p>Kết quả đo và ghi chú sẽ mất. Thao tác này không hoàn tác được.</p>
+<div class="actions"><form method="post" action="/thu-nghiem/{{ item.id }}/xoa"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="danger">Xóa thử nghiệm</button></form><form method="dialog"><button>Giữ lại</button></form></div></dialog>{% endif %}
+{% endblock %}

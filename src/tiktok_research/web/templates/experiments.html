@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Thử nghiệm{% endblock %}
+{% block main %}
+<div class="head"><h1>Thử nghiệm của DHC</h1><div class="actions"><a class="button primary" href="/thu-nghiem/moi">Thêm thử nghiệm</a></div></div>
+<nav class="tabs" aria-label="Lọc theo trạng thái"><a href="/thu-nghiem"{% if not chosen %} aria-current="true"{% endif %}>Tất cả</a>{% for s in statuses %}<a href="/thu-nghiem?trang_thai={{ s|urlencode }}"{% if chosen == s %} aria-current="true"{% endif %}>{{ s }}</a>{% endfor %}</nav>
+{% if rows %}<table class="cards"><thead><tr><th>Ý tưởng</th><th>Trạng thái</th><th>Ngày đăng</th><th class="n">View</th><th class="n">Click</th><th class="n">Đơn</th><th class="n">Click/view</th><th class="n">Đơn/click</th></tr></thead><tbody>
+{% for r in rows %}<tr><td data-label="Ý tưởng"><a href="/thu-nghiem/{{ r.id }}">{{ r.name }}</a>{% if r.needs_legal %}<span class="error">Chưa có xác nhận pháp lý</span>{% endif %}</td>
+<td data-label="Trạng thái">{{ r.status }}</td><td data-label="Ngày đăng">{{ r.posted_on|day }}</td><td class="n" data-label="View">{{ r.views|num }}</td><td class="n" data-label="Click">{{ r.clicks|num }}</td><td class="n" data-label="Đơn">{{ r.orders|num }}</td><td class="n" data-label="Click/view">{{ r.click_rate|pct }}</td><td class="n" data-label="Đơn/click">{{ r.order_rate|pct }}</td></tr>{% endfor %}</tbody></table>
+{% elif chosen %}<p>Không có thử nghiệm nào ở trạng thái {{ chosen }}. <a href="/thu-nghiem">Xem tất cả</a></p>
+{% else %}<p>Chưa có thử nghiệm nào. {% if latest %}<a href="/bao-cao/{{ latest }}">Chọn ý tưởng từ báo cáo mới nhất</a>{% else %}Bạn có thể thêm ý tưởng đầu tiên ngay bây giờ.{% endif %}</p>{% endif %}
+{% endblock %}
