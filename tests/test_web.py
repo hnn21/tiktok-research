@@ -198,6 +198,6 @@ def test_server_does_not_take_over_a_used_port(monkeypatch, tmp_path):
     monkeypatch.setattr(server, "is_ours", lambda _: True)
     monkeypatch.setattr(server.webbrowser, "open", opened.append)
     assert server.serve(tmp_path) == 0
-    assert opened == ["http://localhost:8000"]
+    assert opened == ["http://127.0.0.1:8000"]
 
 

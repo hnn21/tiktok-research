@@ -16,13 +16,13 @@ a{color:var(--accent)}p{margin:0 0 14px;max-width:72ch}
 .spend{margin-left:auto;font-size:14px;color:var(--soft);font-variant-numeric:tabular-nums}
 .job{background:var(--accent);color:var(--accent-ink)}.job .wrap{display:flex;gap:20px;padding-top:9px;padding-bottom:9px}.job a{color:inherit}
 .notice{background:var(--tint);padding:10px 14px;max-width:none}
-.warn{background:var(--warn);border-left:4px solid var(--warn-line);padding:10px 14px;max-width:none;margin-bottom:16px}.warn p:last-child,.warn ul{margin-bottom:0}
+.warn{margin-top:14px;background:var(--warn);border-left:4px solid var(--warn-line);padding:10px 14px;max-width:none;margin-bottom:16px}.warn p:last-child,.warn ul{margin-bottom:0}
 .error{display:block;color:var(--bad);font-size:14px}
 button,.button{display:inline-block;font:inherit;min-height:42px;padding:8px 16px;border:1px solid var(--field);border-radius:6px;background:#fff;color:var(--ink);text-decoration:none;cursor:pointer}
 button:hover,.button:hover{background:var(--tint)}
 .primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}.primary:hover{background:#0f425c}
 .danger{border-color:var(--bad);color:var(--bad)}button[aria-busy]{opacity:.6}
-button.link{border:0;padding:4px 0;min-height:0;background:none;color:var(--accent);text-decoration:underline}
+button.link{display:inline;border:0;padding:0;min-height:24px;line-height:inherit;vertical-align:baseline;background:none;color:var(--accent);text-decoration:underline}
 .head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:12px}
 .actions{display:flex;flex-wrap:wrap;gap:10px}
 .filter{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:12px 0}

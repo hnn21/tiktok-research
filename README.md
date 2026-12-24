@@ -4,7 +4,7 @@ Tool chạy trên một PC Windows: quét kênh TikTok công khai, tìm video v�
 
 ## Dùng hằng ngày
 
-1. Bấm đúp `Mo TikTok Research.cmd`. Trình duyệt mở `http://localhost:8000`.
+1. Bấm đúp `Mo TikTok Research.cmd`. Trình duyệt mở `http://127.0.0.1:8000`.
 2. Giữ cửa sổ lệnh mở khi đang dùng. Đóng cửa sổ sẽ ngắt lượt quét.
 
 Muốn có biểu tượng trên màn hình: bấm chuột phải vào file `.cmd`, chọn **Send to > Desktop (create shortcut)**.

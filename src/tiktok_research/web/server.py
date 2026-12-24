@@ -37,7 +37,7 @@ def _open_when_ready(url: str, port: int) -> None:
 
 
 def serve(root: Path, port: int = PORT, open_browser: bool = True) -> int:
-    url = f"http://localhost:{port}"
+    url = f"http://{HOST}:{port}"  # Tên localhost chậm vài giây trên máy ưu tiên IPv6.
     if is_busy(port):
         if not is_ours(port):
             raise RuntimeError(f"Cổng {port} đang được phần mềm khác dùng. Hãy đóng phần mềm đó")
