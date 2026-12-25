@@ -3,7 +3,7 @@ from datetime import timedelta
 import pytest
 
 from tests.helpers import NOW, SETTINGS
-from tiktok_research.budget import ApifyError, BudgetExceeded, ensure, record, run_actor, spent
+from tiktok_research.budget import SourceError, BudgetExceeded, ensure, record, run_actor, spent
 from tiktok_research.db import connect
 
 
@@ -24,6 +24,6 @@ def test_failed_run_is_charged_at_estimate():
             raise ConnectionError("mất mạng")
 
     conn = connect(":memory:")
-    with pytest.raises(ApifyError):
+    with pytest.raises(SourceError):
         run_actor(conn, Broken(), SETTINGS, "collect", "actor", {}, 10, 0.005, NOW)
     assert spent(conn, "apify", NOW) == pytest.approx(0.05)

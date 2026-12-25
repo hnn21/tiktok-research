@@ -1,8 +1,0 @@
-{% extends "base.html" %}
-{% block title %}Báo cáo {{ week }}{% endblock %}
-{% block main %}
-<div class="head"><div><h1>Báo cáo tuần {{ week }}</h1><p class="muted">Tạo lúc {{ created_at|moment }}</p></div>
-<div class="actions"><a class="button" href="/bao-cao/{{ week }}/excel">Tải Excel</a><a class="button" href="/bao-cao/{{ week }}/html">Tải HTML</a></div></div>
-{% if weeks|length > 1 %}<form class="filter" action="/bao-cao"><label for="tuan">Tuần</label><select id="tuan" name="tuan">{% for w in weeks %}<option{% if w == week %} selected{% endif %}>{{ w }}</option>{% endfor %}</select><button>Mở báo cáo</button></form>{% endif %}
-<article class="report">{% include "report_body.html" %}</article>
-{% endblock %}

@@ -115,7 +115,7 @@ def add_from_idea(conn: sqlite3.Connection, week: str, idea: dict, urls: dict[st
         conn.execute(
             "INSERT OR IGNORE INTO experiments(source_key, name, hook, scene, message, cta,"
             " week, reference_urls, created_at, updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)",
-            (key, idea["hook"][:80], idea["hook"], idea["scene"], idea["message"], idea["cta"],
+            (key, (idea.get("title") or idea["hook"])[:80], idea["hook"], idea["scene"], idea["message"], idea["cta"],
              week, json.dumps(links), now, now),
         )
     return conn.execute("SELECT id FROM experiments WHERE source_key=?", (key,)).fetchone()[0]

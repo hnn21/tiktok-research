@@ -2,14 +2,14 @@ import csv
 
 import pytest
 
-from tests.helpers import FakeGemini
-from tests.test_analyze import GOOD, prepared, run
+from tests.helpers import GOOD, FakeApify, FakeGemini
+from tests.test_process import queued, run
 from tiktok_research.review import export_review, score_review
 
 
 def test_review_hides_ai_answers_and_scores_agreement(tmp_path):
-    conn = prepared(tmp_path / "videos")
-    run(conn, FakeGemini(GOOD), tmp_path / "videos")
+    conn = queued("1", "2", "3", "4")
+    run(conn, FakeApify(), FakeGemini(GOOD), tmp_path / "videos")
     path = tmp_path / "review.csv"
     export_review(conn, path, count=2)
     with path.open(encoding="utf-8-sig", newline="") as f:

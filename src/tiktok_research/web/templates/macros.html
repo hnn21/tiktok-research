@@ -13,11 +13,14 @@
 <textarea rows="2" {{ attrs(errors, name) }}>{{ values[name] }}</textarea>{{ error(errors, name) }}</div>
 {% endmacro %}
 
-{% macro channel_fields(values, errors, groups, products, default_limit) %}
+{% macro group_field(values, errors, groups) %}
 <div class="field"><label for="group">Nhóm</label>
 <select {{ attrs(errors, "group") }}><option value="">Chọn nhóm</option>
 {% for key, label in groups.items() %}<option value="{{ key }}"{% if values.group == key %} selected{% endif %}>{{ label }}</option>{% endfor %}
 </select>{{ error(errors, "group") }}</div>
+{% endmacro %}
+
+{% macro channel_fields(values, errors, products, default_limit) %}
 <div class="field"><label for="product">Sản phẩm</label>
 <input value="{{ values.product }}" list="san-pham" {{ attrs(errors, "product") }}>
 <datalist id="san-pham">{% for p in products %}<option value="{{ p }}">{% endfor %}</datalist>{{ error(errors, "product") }}</div>

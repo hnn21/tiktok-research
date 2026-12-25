@@ -10,8 +10,12 @@ class BudgetExceeded(RuntimeError):
     pass
 
 
-class ApifyError(RuntimeError):
-    pass
+class SourceError(RuntimeError):
+    """Nguồn dữ liệu (Apify hoặc TikHub) không chạy được."""
+
+
+class AccountProblem(RuntimeError):
+    """Khóa sai hoặc hết tiền: thử lại cũng vô ích, người dùng phải xử lý."""
 
 
 def spent(conn: sqlite3.Connection, provider: str, now: datetime) -> float:
@@ -72,11 +76,11 @@ def run_actor(
     conn: sqlite3.Connection, gateway, settings: Settings, step: str, actor: str,
     run_input: dict, expected: int, unit_usd: float, now: datetime,
 ) -> ActorResult:
-    """Chạy Apify trong trần tháng và luôn ghi chi phí theo mức thận trọng."""
+    """Gọi nguồn dữ liệu trong trần tháng và luôn ghi chi phí theo mức thận trọng."""
     estimate = expected * unit_usd
-    remaining = settings.apify.monthly_cap_usd - spent(conn, "apify", now)
+    remaining = settings.data.monthly_cap_usd - spent(conn, settings.source, now)
     run_id = reserve(
-        conn, step, "apify", estimate, settings.apify.monthly_cap_usd, now
+        conn, step, settings.source, estimate, settings.data.monthly_cap_usd, now
     )
     try:
         result = gateway.run(actor, run_input, max_charge_usd=remaining)
@@ -84,7 +88,7 @@ def run_actor(
         # Không biết đã bị tính bao nhiêu nên giữ nguyên mức ước tính.
         # Chỉ lưu loại lỗi: nội dung lỗi mạng có thể chứa khóa trong đường link.
         settle(conn, run_id, 0, estimate, type(exc).__name__)
-        raise ApifyError(f"Apify lỗi ở bước {step}: {exc}") from exc
+        raise SourceError(f"{settings.data.label} lỗi ở bước {step}: {exc}") from exc
     cost = max(result.usage_usd, len(result.items) * unit_usd)
     error = None if result.status == "SUCCEEDED" else f"Trạng thái {result.status}"
     settle(conn, run_id, len(result.items), cost, error)

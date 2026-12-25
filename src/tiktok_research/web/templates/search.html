@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% import "video_macros.html" as m %}
+{% macro pick(label, name, options, first="Tất cả") %}<div><label for="{{ name }}">{{ label }}</label><select id="{{ name }}" name="{{ name }}">{% if first %}<option value="">{{ first }}</option>{% endif %}{% for value, text in options %}<option value="{{ value }}"{% if f[name] == value|string %} selected{% endif %}>{{ text }}</option>{% endfor %}</select></div>{% endmacro %}
+{% block title %}Kho video{% endblock %}
+{% block main %}
+<div class="head"><div><h1>Kho video</h1><p class="muted">Mọi video đã lưu. Bấm tên video để xem số liệu và kịch bản từng cảnh.</p></div><a class="button" href="{{ link('/tra-cuu/excel', **f) }}">Tải kết quả ra Excel</a></div>
+<form class="controls">
+<div><label for="q">Tìm chữ</label><input id="q" name="q" type="search" value="{{ f.q }}" placeholder="Tên, lời nói, chữ trên hình"></div>
+{{ pick("Nguồn", "nguon", zip(sources, sources)) }}
+{{ pick("Category", "nhom", zip(categories, categories)) }}
+{{ pick("Kênh", "kenh", zip(channels, channels)) }}
+{{ pick("Nhịp", "nhip", [("trending", "Đang trending")] + zip(paces, paces)|list) }}
+{{ pick("Khoảng xem", "k", [("7", "7 ngày"), ("30", "30 ngày")], "") }}
+{{ pick("Xếp theo", "xep", sorts.items(), "") }}
+{% set extra = [f.hook, f.muc, f.qc, f.gop]|select|list|length %}
+<details class="more"{% if extra %} open{% endif %}><summary>Thêm bộ lọc{% if extra %} ({{ extra }} đang dùng){% endif %}</summary><div class="controls-more">
+{{ pick("Kiểu hook", "hook", zip(hooks, hooks)) }}
+{{ pick("Mục đích", "muc", [("Quảng bá", "Quảng bá"), ("Chuyển đổi", "Chuyển đổi")]) }}
+{{ pick("Quảng cáo", "qc", [("1", "Có cờ"), ("0", "Không có cờ")]) }}
+<div><label for="ngay">Số liệu tại ngày</label><select id="ngay" name="ngay">{% for d in days %}<option value="{{ d }}"{% if d == at %} selected{% endif %}>{{ d|vnday }}</option>{% endfor %}</select></div>
+{{ pick("Gộp theo", "gop", groups.items(), "Từng video") }}
+</div></details>
+<div class="actions"><button class="primary">Lọc</button><a class="button" href="/tra-cuu">Xóa bộ lọc</a></div></form>
+<p class="muted">{{ total.videos }} video, tổng {{ total.gain|num }} view trong {{ k }} ngày tới {{ at|vnday }}{% if total.unknown %}. {{ total.unknown }} video chưa đủ số đo nên chưa cộng{% endif %}{% if videos|length > 200 and rows is none %}. Đang hiện 200 video đầu, tải Excel để xem hết{% endif %}.</p>
+{% if not videos %}<p>Không có video khớp bộ lọc. <a href="/tra-cuu">Xóa bộ lọc</a></p>
+{% elif rows is not none %}<table class="cards"><thead><tr><th>{{ groups[f.gop] }}</th><th class="n">Số video</th><th class="n">View trong khoảng</th><th class="n">View trung vị/video</th><th class="n">Tương tác</th><th class="n">Lưu, chia sẻ</th><th>Video tốt nhất</th></tr></thead><tbody>
+{% for r in rows %}<tr><td data-label="{{ groups[f.gop] }}"><strong>{{ r.name }}</strong></td><td class="n" data-label="Số video">{{ r.videos }}</td><td class="n" data-label="View trong khoảng">{{ m.gain(r.gain) }}</td><td class="n" data-label="View trung vị">{{ r.middle|num }}</td><td class="n" data-label="Tương tác">{{ r.engagement|pct }}</td><td class="n" data-label="Lưu, chia sẻ">{{ r.saves|pct }}</td><td data-label="Video tốt nhất">{{ m.name(r.best, false) }}</td></tr>{% endfor %}</tbody></table>
+{% if f.gop == "sources" %}<p class="hint gap">Một video có thể vừa là TOP ngành vừa của đối thủ, nên được tính ở cả hai dòng.</p>{% endif %}
+{% else %}<table class="cards"><thead><tr><th>Video</th><th class="n">View trong khoảng</th><th class="n">View tăng/ngày</th><th class="n">Tổng view</th><th class="n">Tương tác</th><th class="n">Lưu, chia sẻ</th><th>Nhịp</th><th>Kịch bản</th></tr></thead><tbody>
+{% for v in videos[:200] %}<tr><td data-label="Video">{{ m.name(v) }}</td><td class="n" data-label="View trong khoảng">{{ m.gain(v.gain) }}</td><td class="n" data-label="View tăng/ngày">{{ v.per_day|num }}</td><td class="n" data-label="Tổng view">{{ v.views|num }}</td><td class="n" data-label="Tương tác">{{ v.engagement|pct }}</td><td class="n" data-label="Lưu, chia sẻ">{{ v.saves|pct }}</td><td data-label="Nhịp">{{ m.pace(v.pace) }}</td><td data-label="Kịch bản">{% if v.analysis and not v.queue %}<div>{{ v.hook }}<div class="sub">{{ v.goal }}</div></div>{% else %}{{ m.state(v) }}{% endif %}</td></tr>{% endfor %}</tbody></table>{% endif %}
+{% endblock %}

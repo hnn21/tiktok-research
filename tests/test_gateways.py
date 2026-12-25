@@ -1,6 +1,7 @@
 from types import SimpleNamespace
 
 import httpx
+import httpx2
 import pytest
 from google.genai import errors, types
 
@@ -72,3 +73,34 @@ def test_probe_reports_missing_nested_field():
     missing = missing_fields([{"id": "1", "authorMeta": {"name": "a"}}])
     assert "authorMeta.name" not in missing
     assert "videoMeta.duration" in missing
+
+
+def test_gemini_client_has_a_time_limit(monkeypatch):
+    seen = {}
+    monkeypatch.setattr(gateways.genai, "Client", lambda **kwargs: seen.update(kwargs))
+    GeminiGateway("x", "m")
+    assert seen["http_options"].timeout == 180_000
+
+
+def test_gemini_timeout_is_left_for_the_next_run():
+    calls = []
+
+    def hang(**kwargs):
+        calls.append(1)
+        raise httpx2.ReadTimeout("chậm")
+
+    client = SimpleNamespace(models=SimpleNamespace(generate_content=hang))
+    with pytest.raises(TemporaryAIError):
+        GeminiGateway("x", "m", client, lambda _: None).generate("p", ProbeAnswer)
+    assert len(calls) == 1
+
+
+def test_slow_cleanup_does_not_lose_paid_result(tmp_path):
+    def slow(**kwargs):
+        raise httpx2.ReadTimeout("chậm")
+
+    file = SimpleNamespace(state=types.FileState.ACTIVE, name="f")
+    files = SimpleNamespace(upload=lambda **kwargs: file, delete=slow)
+    client = SimpleNamespace(models=FakeModels(0), files=files)
+    result = GeminiGateway("x", "m", client).generate("p", ProbeAnswer, tmp_path / "a.mp4")
+    assert result.input_tokens == 10

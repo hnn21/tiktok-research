@@ -6,19 +6,27 @@ Cập nhật: 25/12/2026. Nhánh đang làm: `webapp`.
 
 ## Dự án là gì
 
-Web app chạy trên một PC Windows để nghiên cứu video TikTok của đối thủ cho dòng DHC, ngành làm đẹp và chăm sóc cá nhân. Mỗi tuần app quét số liệu các kênh, tìm video vượt trội so với mức thường của chính kênh đó, cho AI phân tích, so với video đối chứng và đề xuất ý tưởng quay.
+Web app chạy trên một PC Windows để nghiên cứu kịch bản video TikTok của thị trường (TOP ngành, đối thủ trực tiếp) cho dòng DHC. App trả lời ba câu hỏi: đối thủ đang đăng gì, TOP ngành ra sao, video nào đang trending và được dựng thế nào. Từ đó AI đề xuất kịch bản quay.
 
-## Đã xong
+Thiết kế đang dùng: mục 16 đến 18 của `docs/superpowers/specs/2026-12-25-market-trends-design.md`. Kế hoạch: `docs/superpowers/plans/2026-12-25-market-scripts-tiktok.md`.
 
-- Phần lõi: quét, chấm điểm, tải, phân tích, so sánh, báo cáo HTML/Excel.
-- Web app 4 màn hình: Báo cáo, Kênh, Chạy quét, Thử nghiệm.
-- 77 kiểm thử qua với dịch vụ giả lập. Đã xem giao diện ở cỡ 1280, 1024 và 375 px.
+## Đã xong (phần TikTok, code ngày 25/12/2026)
+
+- Năm tab, mỗi tab một việc: Báo cáo, Kho video, Kịch bản DHC, Lấy dữ liệu, Thiết lập. Báo cáo mở ra ở phần tổng quan, bấm vào để xem chi tiết.
+- Chọn được nguồn dữ liệu: Apify hoặc TikHub (Thiết lập > Nguồn và lưu trữ).
+- Hàng chờ tự bóc kịch bản khi app đang mở; video đã có kết quả không bị phân tích lại.
+- 128 kiểm thử qua với dịch vụ giả lập. Đã xem giao diện ở 1280 và 375 px bằng dữ liệu mẫu.
+- Bản này thay báo cáo tuần HTML, chấm điểm vượt trội và so sánh cặp đối chứng cũ. Code cũ còn trong lịch sử git.
 
 ## Chưa xong
 
-- **Chưa từng gọi Apify hoặc Gemini thật**, vì chưa có khóa API. Giá, tên trường dữ liệu và việc tải video theo link mới chỉ lấy từ tài liệu.
-- Chưa có danh sách 15 kênh thật. Nhóm sản phẩm đề xuất là tẩy trang và dưỡng môi, Marketing chưa xác nhận.
-- Pháp chế chưa duyệt việc thu thập dữ liệu và `config/compliance_terms.csv`.
+- **TikHub chưa thử thật.** Code dựa trên tài liệu và bản demo công khai của họ. Cần khóa, rồi thử 1 kênh và 1 video có giỏ hàng. Cờ quảng cáo từ TikHub mới đối chiếu trên 3 video mẫu.
+- **Khóa Gemini đang ở gói miễn phí** (thấy ngày 25/12/2026): khoảng 20 lượt gọi mỗi ngày, và Google được dùng nội dung gửi lên để cải thiện sản phẩm. Cần IT bật thanh toán trước khi dùng chính thức. `gemini-3.8-flash` quá tải ở cả hai ngày thử.
+- **Pháp chế cần xem việc lấy file video gắn giỏ hàng.** Hai video Garnier đã thử có ghi "Nhà quảng cáo đã tắt tính năng tải về video". Nếu không được phép: với Apify, đặt `shop_actor = ""` trong `config/settings.toml`; với TikHub thì chưa có công tắc riêng, nên không dùng TikHub để tải các video này.
+- Mới thử thật 1 video giỏ hàng, 18 giây, không lời thoại, bằng `gemini-3.6-flash`. Chưa thử video có lời thoại theo mẫu mới, và chưa thử link rút gọn `vt.tiktok.com`.
+- Douyin chưa làm. Nút đã có nhưng khóa, chờ thử thật 1 kênh (dưới 0,15 USD, xin duyệt trước).
+- Lịch tự quét đối thủ và tự đo view chưa làm, chờ Pháp chế duyệt thu thập tự động. Hiện bấm tay.
+- Chưa có danh sách kênh đối thủ thật. Pháp chế chưa duyệt `config/compliance_terms.csv`.
 - Nhánh `webapp` chưa gộp vào `main`.
 
 ## Việc cần làm
@@ -27,52 +35,39 @@ Web app chạy trên một PC Windows để nghiên cứu video TikTok của đ�
 
 1. Kiểm tra `git --version` và `uv --version`. Nếu thiếu, hướng dẫn người dùng chạy `winget install Git.Git` và `winget install astral-sh.uv`, rồi mở lại terminal.
 2. Xác nhận đang ở nhánh `webapp` và đã `git pull`.
-3. Chạy `uv sync`, rồi `uv run pytest -q`. Kết quả đúng: `77 passed`.
+3. Chạy `uv sync`, rồi `uv run pytest -q`. Kết quả đúng: `128 passed`.
 
 ### Bước 2: Khóa API
 
 1. Nếu chưa có `.env`, chép từ `.env.example`.
-2. Người dùng hoặc IT **tự điền** `APIFY_TOKEN` và `GEMINI_API_KEY`. Không yêu cầu gửi khóa vào chat, không in giá trị khóa.
+2. Người dùng hoặc IT **tự điền** `GEMINI_API_KEY` và khóa của nguồn dữ liệu muốn dùng (`APIFY_TOKEN` hoặc `TIKHUB_API_KEY`). Không yêu cầu gửi khóa vào chat, không in giá trị khóa.
    - Apify: **Settings > API & Integrations**. Gói miễn phí có 5 USD credit/tháng.
+   - TikHub: đăng ký ở https://tikhub.io, tạo API key trong trang tài khoản. Nạp tối thiểu 5 USD; lệnh quét kênh không nhận credit tặng.
    - Gemini: https://aistudio.google.com/apikey. Khuyên dùng gói trả phí, vì Google dùng nội dung của gói miễn phí để cải thiện sản phẩm.
 3. Chỉ kiểm tra khóa có hay trống, không hiện nội dung.
 
-### Bước 3: Chạy thử thật với 2 kênh
+### Bước 3: Chạy thử thật với một video có lời thoại
 
-Hỏi người dùng tên 2 kênh công khai: một thương hiệu, một creator. Sau đó chạy:
+1. Hỏi người dùng trước, vì có tính phí: khoảng 0,06 đến 0,08 USD.
+2. Mở app, vào **Lấy dữ liệu > Dán link TOP ngành**, dán 1 link video TikTok, bấm Kiểm tra link rồi Lưu.
+3. Xem kịch bản ở trang chi tiết video và so với video gốc: lời nói, chữ trên hình, thời gian từng cảnh.
+4. So chi phí trên app với trang Apify và Google (người dùng xem giúp), rồi sửa giá trong `config/settings.toml` nếu lệch.
 
-```powershell
-uv run python -m tiktok_research.probe ten_kenh_1 ten_kenh_2
-```
+`gemini-3.8-flash` từng quá tải khi thử. App tự thử lại mỗi 30 phút, tối đa 5 lần. Kết quả thử trước đó nằm ở mục 11 của thiết kế.
 
-Apify bị chặn tối đa 0,35 USD; Gemini dự kiến dưới 0,10 USD. Kết quả nằm trong `data/probe/`.
+### Bước 4: Dùng chính thức
 
-Đọc `data/probe/summary.json` và quyết định theo bảng ở **Task 3** của `docs/superpowers/plans/2026-12-24-tiktok-research-lean.md`. Đối chiếu chi phí với trang Apify và Google (người dùng xem giúp), rồi ghi giá thật vào `config/settings.toml`.
-
-### Bước 4: Trả lời câu hỏi về chi phí
-
-Người dùng lo số video nhiều sẽ tốn tiền tải. Hiện app chỉ tải tối đa 20 video/tuần và 80 video/tháng, không tải hết. Phần đắt là AI xem video, không phải phí tải.
-
-Đề xuất đang chờ người dùng quyết định là lọc 3 tầng: xem số liệu của tất cả video → AI đọc caption và phụ đề của khoảng 300 video/tháng → chỉ tải và xem 40–80 video. **Chưa làm**, vì cần thử hai điều trước:
-
-- Bao nhiêu video có sẵn phụ đề trong `videoMeta.subtitleLinks`. Actor tải video nhận `downloadSubtitlesOptions: "DOWNLOAD_SUBTITLES"`. Không dùng các lựa chọn có chữ `TRANSCRIBE`, vì tốn khoảng 0,048 USD/phút.
-- Độ phân giải thấp của Gemini (`media_resolution`) có làm AI đọc sai chữ trên màn hình không.
-
-`probe.py` và `GeminiGateway.generate` chưa hỗ trợ hai phép thử này. Hỏi người dùng trước khi thêm.
-
-### Bước 5: Dùng chính thức
-
-1. Marketing chốt 15 kênh: 6 thương hiệu, 7 creator, 2 kênh DHC. Nhập ở màn hình **Kênh**.
-2. Mở app bằng `Mo TikTok Research.cmd`, quét tuần đầu ở màn hình **Chạy quét**.
-3. Khi có ít nhất 10 video đã phân tích, đo độ khớp với người chấm bằng `ttr review-export` và `ttr review-score`. Cần từ 80% trở lên.
-4. Chạy pilot 4 tuần. Chỉ bật lịch tự động sau khi Pháp chế xác nhận.
+1. Marketing nhập đối thủ ở **Thiết lập > Đối thủ** và kênh DHC ở **Thiết lập > Kênh DHC và cách quét**.
+2. Mỗi tuần: dán TOP ngành, chạy quét đối thủ, đo lại view 2 lần.
+3. Khi có ít nhất 10 video đã bóc, đo độ khớp với người chấm bằng `ttr review-export` và `ttr review-score`. Cần từ 80% trở lên.
+4. Chỉ bật lịch tự động sau khi Pháp chế xác nhận.
 
 ## Quyết định đã chốt, không cần hỏi lại
 
 - App chỉ mở trên PC này tại `http://127.0.0.1:8000`. Truy cập từ xa cần thiết kế riêng và IT duyệt.
-- Trần mỗi tháng: Apify 5 USD, Gemini 5 USD, 80 video được phân tích.
+- Trần mỗi tháng: Apify 5 USD, TikHub 1 USD (mức tạm đặt ngày 25/12/2026), Gemini 5 USD, 80 video được phân tích.
 - AI không được biết view, điểm, tên kênh hoặc video thuộc nhóm nào.
-- Số liệu ở màn hình Thử nghiệm không bao giờ gửi cho Gemini hoặc Apify.
+- Số liệu ở màn hình Quay thử (trước đây là Thử nghiệm) không bao giờ gửi cho Gemini, Apify hoặc TikHub.
 - Không tự viết crawler, không đăng nhập TikTok, không vượt CAPTCHA, không thu thập bình luận.
 - Viên uống DHC nằm ngoài phạm vi, vì quy định quảng cáo khác mỹ phẩm.
 - SQLite là nguồn dữ liệu duy nhất. `channels.csv` và sheet Thử nghiệm cũ chỉ được nhập một lần.
@@ -88,9 +83,11 @@ Người dùng lo số video nhiều sẽ tốn tiền tải. Hiện app chỉ t
 
 | File trong `docs/superpowers/` | Nội dung |
 |---|---|
-| `specs/2026-12-24-tiktok-research-lean-design.md` | Thiết kế phần lõi, công thức chấm điểm, chi phí |
+| `specs/2026-12-25-market-trends-design.md` | Thiết kế đang dùng, mục 16 đến 18 |
+| `plans/2026-12-25-market-scripts-tiktok.md` | Kế hoạch phần TikTok |
+| `specs/2026-12-24-tiktok-research-lean-design.md` | Thiết kế phần lõi cũ, đã được thay một phần |
 | `specs/2026-12-24-tiktok-research-webapp-design.md` | Thiết kế web app |
-| `plans/2026-12-24-tiktok-research-lean.md` | Kế hoạch phần lõi; đọc Task 3, 13 và 14 |
+| `plans/2026-12-24-tiktok-research-lean.md` | Kế hoạch phần lõi cũ |
 | `plans/2026-12-24-tiktok-research-webapp.md` | Kế hoạch web app |
 
 Code mẫu trong kế hoạch phần lõi đã cũ ở vài chỗ sau khi làm web app. Khi khác nhau, tin code trong `src/`.

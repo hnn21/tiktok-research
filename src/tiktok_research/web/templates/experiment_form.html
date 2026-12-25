@@ -4,7 +4,7 @@
 {% block main %}
 <p><a href="/thu-nghiem">← Danh sách thử nghiệm</a></p>
 <h1>{{ item.name if item else "Thêm thử nghiệm" }}</h1>
-{% if item and item.week %}<p class="muted">Từ <a href="/bao-cao/{{ item.week }}">báo cáo {{ item.week }}</a>{% for u in item.reference_urls %} · <a href="{{ u }}" target="_blank" rel="noreferrer">Video tham khảo {{ loop.index }}</a>{% endfor %}</p>{% endif %}
+{% if item and item.week %}<p class="muted">{% if item.week.startswith("kb-") %}Từ <a href="/kich-ban/{{ item.week[3:] }}">kịch bản đề xuất</a>{% else %}Từ báo cáo {{ item.week }}{% endif %}{% for u in item.reference_urls %} · <a href="{{ u }}" target="_blank" rel="noreferrer">Video tham khảo {{ loop.index }}</a>{% endfor %}</p>{% endif %}
 <form method="post" class="grid" novalidate><input type="hidden" name="csrf" value="{{ csrf }}">
 <h2>Ý tưởng</h2>
 <div class="wide">{{ m.text("Tên", "name", values, errors) }}</div>

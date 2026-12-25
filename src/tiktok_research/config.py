@@ -9,12 +9,20 @@ from pydantic import BaseModel, Field
 VN = timezone(timedelta(hours=7))
 
 
-class ApifySettings(BaseModel):
+class SourceSettings(BaseModel):
+    """Một nguồn dữ liệu. *_actor là tên công cụ Apify hoặc đường dẫn API của TikHub."""
+
+    label: str
+    key: str
     profile_actor: str
     video_actor: str
+    search_actor: str = ""
+    shop_actor: str = ""
     monthly_cap_usd: float = Field(gt=0)
     usd_per_result: float = Field(gt=0)
     usd_per_download: float = Field(gt=0)
+    usd_per_lookup: float = Field(gt=0)
+    usd_per_shop_video: float = 0
     results_per_channel: int = Field(gt=0)
     first_results_per_channel: int = Field(gt=0)
 
@@ -35,27 +43,38 @@ class GeminiSettings(BaseModel):
             + output_tokens * self.output_usd_per_million
         ) / 1_000_000
 
+    def video_cost(self, seconds: float | None = None) -> float:
+        """Mức dự kiến để AI xem một video; chưa biết độ dài thì tính 45 giây."""
+        return self.cost(
+            int((seconds or 45) * self.tokens_per_second), self.expected_output_tokens
+        )
+
 
 class SelectSettings(BaseModel):
-    min_age_days: int
-    max_age_days: int
-    min_peers: int
-    outlier_score: float
-    control_min: float
-    control_max: float
-    max_outliers: int
+    competitors_per_week: int
     max_per_channel: int
+    dhc_first: int
+    dhc_per_week: int
+    max_age_days: int
 
 
 class RetentionSettings(BaseModel):
     video_days: int
+    unused_days: int
 
 
 class Settings(BaseModel):
-    apify: ApifySettings
+    source: Literal["apify", "tikhub"] = "apify"
+    apify: SourceSettings
+    tikhub: SourceSettings
     gemini: GeminiSettings
     select: SelectSettings
     retention: RetentionSettings
+
+    @property
+    def data(self) -> SourceSettings:
+        """Nguồn dữ liệu đang chọn."""
+        return getattr(self, self.source)
 
 
 class Channel(BaseModel):

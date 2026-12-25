@@ -11,7 +11,7 @@ EMPTY = {"username": "", "group": "", "product": "", "per_scan": ""}
 
 
 def monthly_scan_cost(request: Request, conn) -> float:
-    a = request.app.state.settings.apify
+    a = request.app.state.settings.data
     results = sum(c.limit or a.results_per_channel for c in active_channels(conn))
     return results * 4.3 * a.usd_per_result
 
@@ -23,7 +23,7 @@ def listing(request: Request, conn, status: int = 200, values=EMPTY, errors=None
         request, conn, "channels.html", "channels", status, rows=rows, groups=GROUPS,
         active_count=sum(r["active"] for r in rows), values={**EMPTY, **values},
         errors=errors or {}, monthly=monthly_scan_cost(request, conn), products=products,
-        default_limit=request.app.state.settings.apify.results_per_channel,
+        default_limit=request.app.state.settings.data.results_per_channel,
     )
 
 
@@ -57,7 +57,7 @@ def edit_page(request: Request, conn, row, status=200, values=None, errors=None)
         request, conn, "channel_edit.html", "channels", status, row=row, groups=GROUPS,
         values={**saved, **(values or {})}, errors=errors or {},
         products=["Tẩy trang", "Dưỡng môi"],
-        default_limit=request.app.state.settings.apify.results_per_channel,
+        default_limit=request.app.state.settings.data.results_per_channel,
     )
 
 

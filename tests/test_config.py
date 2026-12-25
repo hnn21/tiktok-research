@@ -10,7 +10,7 @@ ROOT = Path(__file__).parents[1]
 
 def test_loads_shipped_config():
     settings = load_settings(ROOT / "config/settings.toml")
-    assert settings.apify.monthly_cap_usd == 5
+    assert settings.data.monthly_cap_usd == 5
     assert settings.gemini.cost(1_000_000, 1_000_000) == 9
     assert ("bác sĩ", "Dùng danh nghĩa nhân viên y tế") in load_terms(
         ROOT / "config/compliance_terms.csv"

@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Nguồn và lưu trữ{% endblock %}
+{% block main %}
+<h1>Nguồn dữ liệu</h1><p class="muted">Dịch vụ app dùng để đọc số liệu và tải video TikTok. Chọn một nguồn.</p>
+<form method="post" action="/theo-doi/nguon"><input type="hidden" name="csrf" value="{{ csrf }}">
+<table class="cards"><thead><tr><th>Nguồn</th><th class="n">Quét 10 kênh/tháng</th><th class="n">Đo lại 100 video</th><th class="n">Tải 100 video</th><th class="n">Trần tháng</th><th>Khóa</th><th><span class="sr">Chọn</span></th></tr></thead><tbody>
+{% for s in sources %}<tr><td data-label="Nguồn"><strong>{{ s.label }}</strong></td><td class="n" data-label="Quét 10 kênh/tháng">{{ (s.channel * 10)|usd }}</td><td class="n" data-label="Đo lại 100 video">{{ (s.lookup * 100)|usd }}</td><td class="n" data-label="Tải 100 video">{{ (s.download * 100)|usd }}</td><td class="n" data-label="Trần tháng">{{ s.cap|usd }}</td><td data-label="Khóa">{% if s.ready %}Đã có{% else %}<div>Chưa có<div class="sub">IT thêm <code>{{ s.key }}</code> vào file .env</div></div>{% endif %}</td><td data-label="Chọn">{% if s.chosen %}<span class="tag ok">Đang dùng</span>{% elif s.ready %}<button name="source" value="{{ s.id }}">Dùng {{ s.label }}</button>{% else %}<button type="button" disabled>Dùng {{ s.label }}</button>{% endif %}</td></tr>{% endfor %}</tbody></table></form>
+<p class="hint gap">Quét mỗi tuần một lần, số video mỗi lần theo mặc định. Đổi nguồn không làm mất dữ liệu đã lưu. Cả hai nguồn đều lấy được video gắn giỏ hàng. Chi phí AI không đổi.</p>
+<h2>Dữ liệu được lưu trên máy này</h2>
+<table class="cards"><thead><tr><th>Dữ liệu</th><th>Dùng để trả lời</th><th>Lưu bao lâu</th></tr></thead><tbody>
+{% for a, b, c in [("Video: kênh, caption, ngày đăng, cờ quảng cáo", "Đối thủ đăng gì, bao nhiêu", "Không tự xóa, trừ video chưa bóc của kênh ngoài danh sách: 90 ngày"), ("View, thích, bình luận, chia sẻ, lưu ở mỗi lần đo", "Video nào đang tăng hoặc hạ nhiệt", "Cùng thời hạn với video"), ("Hạng trong bảng TOP theo từng ngày nạp", "TOP ngành thay đổi thế nào", "Cùng thời hạn với video"), ("Kịch bản từng cảnh, mọi phiên bản", "Video được dựng ra sao", "Không tự xóa"), ("Kịch bản đề xuất cho DHC", "Nên quay gì", "Không tự xóa"), ("File video MP4", "Bóc kịch bản", "30 ngày, chỉ dùng nội bộ")] %}<tr><td data-label="Dữ liệu">{{ a }}</td><td data-label="Trả lời">{{ b }}</td><td data-label="Lưu">{{ c }}</td></tr>{% endfor %}</tbody></table>
+{% endblock %}

@@ -31,8 +31,6 @@ def _details(group: str, product: str, per_scan: str) -> tuple[tuple, dict[str, 
     errors = {}
     if group not in GROUPS:
         errors["group"] = "Chọn một nhóm"
-    if not product.strip():
-        errors["product"] = "Nhập nhóm sản phẩm"
     limit = None
     if per_scan.strip():
         if per_scan.strip().isascii() and per_scan.strip().isdigit():
@@ -42,7 +40,7 @@ def _details(group: str, product: str, per_scan: str) -> tuple[tuple, dict[str, 
     return (group, product.strip(), limit), errors
 
 
-def _mark_imported(conn: sqlite3.Connection) -> None:
+def mark_imported(conn: sqlite3.Connection) -> None:
     conn.execute("INSERT OR IGNORE INTO meta VALUES(?, '1')", (IMPORTED,))
 
 
@@ -67,7 +65,7 @@ def add_channel(
             "INSERT INTO channels(username, grp, product, per_scan, active) VALUES(?,?,?,?,1)",
             (name, *values),
         )
-        _mark_imported(conn)
+        mark_imported(conn)
     return name
 
 
@@ -119,5 +117,5 @@ def import_csv(conn: sqlite3.Connection, path: Path) -> int:
             " product=excluded.product, per_scan=excluded.per_scan, active=1",
             [(c.username, c.group, c.product, c.limit) for c in channels],
         )
-        _mark_imported(conn)
+        mark_imported(conn)
     return len(channels)

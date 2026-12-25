@@ -1,3 +1,4 @@
+import os
 import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 
@@ -5,7 +6,7 @@ import pytest
 
 from tests.helpers import NOW, SETTINGS
 from tiktok_research.budget import BudgetExceeded, reserve, run_actor, settle, spent
-from tiktok_research.db import SCHEMA, connect
+from tiktok_research.db import SCHEMA, backup_weekly, connect
 
 
 def old_database(path):
@@ -58,3 +59,35 @@ def test_settling_replaces_the_reservation():
         reserve(conn, "analyze", "gemini", 0.2, 0.5, NOW)
     settle(conn, run_id, 1, 0.1)
     assert spent(conn, "gemini", NOW) == 0.1
+
+
+def test_upgrade_frees_videos_from_channels_and_keeps_every_measure(tmp_path):
+    path = tmp_path / "research.db"
+    old_database(path)
+    conn = sqlite3.connect(path)
+    conn.execute("INSERT INTO videos VALUES('1','a','u','c','[]','2027-01-01',30,'m',1,0,0)")
+    conn.execute("INSERT INTO snapshots VALUES('1','2027-01-02',5,1,1,1,1)")
+    conn.commit()
+    conn.close()
+    conn = connect(path)
+    assert conn.execute("SELECT username, platform FROM videos").fetchone()[:] == ("a", "tiktok")
+    assert conn.execute("SELECT views FROM snapshots").fetchone()[0] == 5
+    conn.execute("INSERT INTO videos(id, username, url, created_at) VALUES('2','la','u','x')")
+    with pytest.raises(sqlite3.IntegrityError):  # số đo vẫn phải thuộc một video có thật
+        conn.execute("INSERT INTO snapshots(video_id, scanned_at) VALUES('khong','x')")
+    assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
+
+
+def test_weekly_backup_runs_once_and_keeps_eight(tmp_path):
+    path = tmp_path / "research.db"
+    connect(path).close()
+    folder = tmp_path / "backups"
+    folder.mkdir(exist_ok=True)
+    for i in range(10):
+        old = folder / f"research-2020010{i}.db"
+        old.write_bytes(b"x")
+        os.utime(old, (1000 + i, 1000 + i))
+    assert backup_weekly(path)
+    assert not backup_weekly(path)
+    names = {p.name for p in folder.glob("*.db")}
+    assert len(names) == 8 and "research-20200102.db" not in names

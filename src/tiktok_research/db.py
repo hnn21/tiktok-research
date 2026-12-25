@@ -64,10 +64,52 @@ MIGRATIONS = [
           orders INTEGER, note TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL,
           updated_at TEXT NOT NULL)""",
     ],
+    [
+        "ALTER TABLE channels ADD COLUMN platform TEXT NOT NULL DEFAULT 'tiktok'",
+        "ALTER TABLE channels ADD COLUMN name TEXT NOT NULL DEFAULT ''",
+        # Dựng lại bảng, vì video TOP ngành đến từ kênh không nằm trong danh sách theo dõi.
+        """CREATE TABLE videos_new(
+          id TEXT PRIMARY KEY, username TEXT NOT NULL, url TEXT NOT NULL, caption TEXT,
+          hashtags TEXT, created_at TEXT NOT NULL, duration REAL, music TEXT, is_ad INTEGER,
+          is_pinned INTEGER, is_slideshow INTEGER,
+          platform TEXT NOT NULL DEFAULT 'tiktok', picked_week TEXT)""",
+        "INSERT INTO videos_new SELECT *, 'tiktok', NULL FROM videos",
+        "DROP TABLE videos",
+        "ALTER TABLE videos_new RENAME TO videos",
+        # Hai bảng dưới nhận mã video trước khi có số liệu, nên không ràng buộc với videos.
+        """CREATE TABLE rankings(
+          captured_on TEXT NOT NULL, period INTEGER NOT NULL, rank INTEGER NOT NULL,
+          video_id TEXT NOT NULL, PRIMARY KEY(captured_on, period, video_id))""",
+        """CREATE TABLE queue(
+          video_id TEXT PRIMARY KEY, url TEXT NOT NULL,
+          status TEXT NOT NULL DEFAULT 'waiting'
+            CHECK(status IN ('waiting','no_file','error')),
+          reason TEXT NOT NULL DEFAULT '', attempts INTEGER NOT NULL DEFAULT 0,
+          next_try_at TEXT, added_at TEXT NOT NULL)""",
+        """CREATE TABLE scenes(
+          video_id TEXT NOT NULL REFERENCES videos(id), position INTEGER NOT NULL,
+          start_second REAL NOT NULL, end_second REAL NOT NULL, role TEXT NOT NULL,
+          visual TEXT NOT NULL, camera TEXT NOT NULL, speech TEXT NOT NULL,
+          on_screen_text TEXT NOT NULL, purpose TEXT NOT NULL,
+          PRIMARY KEY(video_id, position))""",
+        """CREATE TABLE analysis_history(
+          id INTEGER PRIMARY KEY, video_id TEXT NOT NULL REFERENCES videos(id),
+          status TEXT NOT NULL, result_json TEXT, model TEXT NOT NULL,
+          prompt_version TEXT NOT NULL, created_at TEXT NOT NULL)""",
+        "CREATE TABLE scripts(id INTEGER PRIMARY KEY, created_at TEXT NOT NULL,"
+        " data_json TEXT NOT NULL)",
+        "CREATE TABLE categories(id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE,"
+        " active INTEGER NOT NULL DEFAULT 1, locked TEXT NOT NULL DEFAULT '')",
+        """INSERT INTO categories(name, active, locked) VALUES
+          ('Son dưỡng môi',1,''), ('Tẩy trang',1,''), ('Dầu gội',1,''), ('Chăm sóc da',1,''),
+          ('Sữa rửa mặt',0,''), ('Chống nắng',0,''),
+          ('Thực phẩm chức năng',0,'Chờ Pháp chế, quy định quảng cáo khác mỹ phẩm')""",
+    ],
 ]
+KEEP_BACKUPS = 8
 
 
-def _backup(conn: sqlite3.Connection, path: Path) -> None:
+def _backup(path: Path) -> None:
     folder = path.parent / "backups"
     folder.mkdir(exist_ok=True)
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
@@ -79,6 +121,18 @@ def _backup(conn: sqlite3.Connection, path: Path) -> None:
     finally:
         source.close()
         target.close()
+
+
+def backup_weekly(path: Path) -> bool:
+    """Mỗi tuần một bản sao, giữ 8 bản mới nhất."""
+    folder = path.parent / "backups"
+    saved = sorted(folder.glob(f"{path.stem}-*.db"), key=lambda p: p.stat().st_mtime)
+    if saved and datetime.now().timestamp() - saved[-1].stat().st_mtime < 7 * 86400:
+        return False
+    _backup(path)
+    for old in saved[: max(0, len(saved) + 1 - KEEP_BACKUPS)]:
+        old.unlink()
+    return True
 
 
 def _migrate(conn: sqlite3.Connection, path: Path | None) -> None:
@@ -93,7 +147,7 @@ def _migrate(conn: sqlite3.Connection, path: Path | None) -> None:
         ).fetchone()
         if version < len(MIGRATIONS):
             if path and has_data:
-                _backup(conn, path)
+                _backup(path)
             if version == 0:
                 for statement in SCHEMA.split(";"):
                     if statement.strip():

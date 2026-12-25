@@ -1,11 +1,13 @@
 {% extends "base.html" %}
 {% block title %}Báo cáo{% endblock %}
 {% block main %}
-<h1>Chưa có báo cáo nào</h1>
+<h1>Chưa có video nào</h1>
+<p class="muted">Làm lần lượt 4 bước dưới đây, Báo cáo sẽ tự có số liệu.</p>
 {% for m in startup %}<p class="notice">{{ m }}</p>{% endfor %}
 <ol class="setup">
-  <li><strong>Thêm kênh cần theo dõi</strong><span>{% if channel_count %}Đang theo dõi {{ channel_count }} kênh. <a href="/kenh">Xem danh sách</a>{% else %}Nên có khoảng 15 kênh. <a href="/kenh">Thêm kênh</a>{% endif %}</span></li>
-  <li><strong>Điền khóa Apify và Gemini</strong><span>{% if keys_ready %}Đã có đủ khóa.{% else %}IT điền vào file <code>.env</code> trong thư mục app.{% endif %}</span></li>
-  <li><strong>Quét lần đầu</strong><span>Bạn sẽ thấy chi phí dự kiến trước khi xác nhận. <a href="/chay">Mở Chạy quét</a></span></li>
+  <li><strong>Điền khóa {{ source }} và Gemini</strong><span>{% if keys_ready %}Đã có đủ khóa.{% else %}IT điền vào file <code>.env</code> trong thư mục app.{% endif %}</span></li>
+  <li><strong>Khai báo đối thủ và category</strong><span>{% if competitor_count %}Đang theo dõi {{ competitor_count }} đối thủ. {% endif %}<a href="/theo-doi">Mở Thiết lập</a></span></li>
+  <li><strong>Dán link TOP video ngành</strong><span>App bóc kịch bản từng video và cho biết chi phí trước khi lưu. <a href="/nap">Mở Dán link TOP ngành</a></span></li>
+  <li><strong>Quét kênh đối thủ</strong><span>Bạn sẽ thấy chi phí dự kiến trước khi xác nhận. <a href="/chay">Mở Quét kênh</a></span></li>
 </ol>
 {% endblock %}

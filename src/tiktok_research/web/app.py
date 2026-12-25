@@ -11,8 +11,9 @@ from tiktok_research import jobs
 from tiktok_research.config import load_settings
 from tiktok_research.db import connect
 from tiktok_research.pipeline import App, database_path, prepare
+from tiktok_research.sources import with_source
 from tiktok_research.web.common import HOSTS, env
-from tiktok_research.web.routes import channels, experiments, reports, runs
+from tiktok_research.web.routes import channels, experiments, intake, market, runs, tracking
 
 APP_ID = "tiktok-research"
 HEADERS = {
@@ -33,6 +34,7 @@ def create_app(root: Path, make_app: Callable[[], App] | None = None) -> FastAPI
     conn = connect(database_path(root))
     try:
         app.state.startup_messages = prepare(root, conn)
+        app.state.settings = with_source(conn, app.state.settings)
     finally:
         conn.close()
 
@@ -65,6 +67,6 @@ def create_app(root: Path, make_app: Callable[[], App] | None = None) -> FastAPI
         return {"app": APP_ID}
 
     app.mount("/static", StaticFiles(packages=[("tiktok_research.web", "static")]))
-    for module in (reports, channels, runs, experiments):
+    for module in (market, tracking, intake, channels, runs, experiments):
         app.include_router(module.router)
     return app

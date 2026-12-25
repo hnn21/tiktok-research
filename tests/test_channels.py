@@ -31,7 +31,7 @@ def test_duplicate_and_bad_fields_are_reported_together():
     add_channel(conn, "@abc", "brand", "Tẩy trang")
     with pytest.raises(FormError) as caught:
         add_channel(conn, "https://www.tiktok.com/@ABC", "x", "", "0")
-    assert set(caught.value.errors) == {"username", "group", "product", "per_scan"}
+    assert set(caught.value.errors) == {"username", "group", "per_scan"}
 
 
 def test_pausing_skips_scan_but_keeps_history():

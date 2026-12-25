@@ -63,7 +63,7 @@ def test_results_never_leave_the_computer(tmp_path):
         "orders": "7654", "note": "GHICHUBIMAT",
     })
     app.weekly()
-    sent = str(app.gemini.prompts) + str(app.apify.inputs)
-    assert app.gemini.prompts and app.apify.inputs
+    sent = str(app.gemini.prompts) + str(app.source.inputs)
+    assert app.gemini.prompts and app.source.inputs
     for value in ("TENBIMAT", "987654", "87654", "7654", "GHICHUBIMAT"):
         assert value not in sent

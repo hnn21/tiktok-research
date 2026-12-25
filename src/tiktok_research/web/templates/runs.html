@@ -1,8 +1,11 @@
 {% extends "base.html" %}
-{% block title %}Chạy quét{% endblock %}
+{% block title %}Quét kênh{% endblock %}
 {% block main %}
-<h1>Quét tuần {{ week }}</h1>
-{% if running %}
+<h1>Quét kênh đối thủ và DHC</h1>
+<p class="muted">Tuần {{ week }}. Một lần bấm làm trọn các bước: quét kênh, chọn video đang tăng nhanh nhất, bóc kịch bản, viết kịch bản đề xuất.</p>
+{% if running and running.step not in steps and running.step %}
+<p>Đang chạy: {{ running.label }}. Hãy giữ cửa sổ lệnh của app đang mở.</p>
+{% elif running %}
 <ol class="steps" data-step="{{ running.step }}">{% set ns = namespace(before=running.step != "") %}
 {% for key, label in steps.items() %}{% if key == running.step %}{% set ns.before = false %}{% endif %}
 <li data-key="{{ key }}" class="{{ 'now' if key == running.step else 'past' if ns.before else '' }}"{% if key == running.step %} aria-current="step"{% endif %}>{{ label }}</li>{% endfor %}</ol>
@@ -10,23 +13,23 @@
 {% if running.stopping %}<p class="notice">App sẽ dừng khi xong phần đang làm.</p>{% else %}
 <form method="post" action="/chay/dung"><input type="hidden" name="csrf" value="{{ csrf }}"><button>Dừng sau phần đang làm</button></form>{% endif %}
 {% elif not channel_count %}
-<p>Chưa có kênh nào để quét. <a href="/kenh">Thêm kênh</a></p>
+<p>Chưa có kênh nào để quét. <a href="/theo-doi">Thêm đối thủ</a></p>
 {% elif missing %}
 <div class="warn"><strong>Chưa thể quét vì thiếu khóa dịch vụ</strong>
 <p>IT mở file <code>.env</code> trong thư mục app, điền {{ missing|join(" và ") }}, lưu lại rồi tải lại trang này.</p></div>
 {% else %}
-{% if has_report %}<p>Tuần này đã có báo cáo. <a href="/bao-cao/{{ week }}">Xem báo cáo</a></p>{% endif %}
-<dl class="facts">
+<p>Video đang ở <a href="/nap/hang-cho">Hàng chờ</a> cũng được xử lý trong lần này.</p>
+<dl class="facts tiles">
 <div><dt>Kênh cần quét</dt><dd>{{ plan.channels }}</dd></div>
-<div><dt>Video sẽ phân tích</dt><dd>tối đa {{ plan.videos }}</dd></div>
-<div><dt>Apify dự kiến</dt><dd>{{ plan.apify|usd }} <span>còn {{ plan.apify_left|usd }}</span></dd></div>
+<div><dt>Video sẽ bóc kịch bản</dt><dd>tối đa {{ plan.videos }}</dd></div>
+<div><dt>{{ source }} dự kiến</dt><dd>{{ plan.data|usd }} <span>còn {{ plan.data_left|usd }}</span></dd></div>
 <div><dt>Gemini dự kiến</dt><dd>{{ plan.gemini|usd }} <span>còn {{ plan.gemini_left|usd }}</span></dd></div></dl>
 <p class="muted">Chi phí thật có thể cao hơn khi phải thử lại. App dừng gọi dịch vụ khi chạm trần tháng.</p>
-{% if plan.apify_blocked %}<p class="warn">Apify không còn đủ hạn mức cho lượt này. Việc quét hoặc tải video có thể không hoàn tất.</p>{% endif %}
+{% if plan.data_blocked %}<p class="warn">{{ source }} không còn đủ hạn mức cho lượt này. Việc quét hoặc tải video có thể không hoàn tất.</p>{% endif %}
 {% if plan.gemini_blocked %}<p class="warn">Gemini không còn đủ hạn mức. Một số video có thể chưa được phân tích.</p>{% endif %}
 <button class="primary" type="button" data-dialog="xac-nhan">{{ "Chạy tiếp" if resumable else "Chạy quét" }}</button>
 <dialog id="xac-nhan" aria-labelledby="xac-nhan-tieu-de"><h2 id="xac-nhan-tieu-de">{{ "Quét " ~ plan.channels ~ " kênh?" if plan.channels else "Hoàn tất phần còn lại của tuần này?" }}</h2>
-<p>Dự kiến tốn {{ plan.apify|usd }} Apify và {{ plan.gemini|usd }} Gemini. Phần đã gọi dịch vụ không hoàn tiền được.</p>
+<p>Dự kiến tốn {{ plan.data|usd }} {{ source }} và {{ plan.gemini|usd }} Gemini. Phần đã gọi dịch vụ không hoàn tiền được.</p>
 <div class="actions"><form method="post" action="/chay"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="primary">Chạy và tính phí</button></form>
 <form method="dialog"><button>Quay lại</button></form></div></dialog>
 {% endif %}

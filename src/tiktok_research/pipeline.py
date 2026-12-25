@@ -12,26 +12,25 @@ from dotenv import dotenv_values
 from google.genai import errors
 from pydantic import ValidationError
 
-from tiktok_research import jobs
-from tiktok_research.analyze import analyze_week
-from tiktok_research.brief import make_brief
-from tiktok_research.budget import ApifyError, BudgetExceeded, spent
+from tiktok_research import ideas, jobs
+from tiktok_research.budget import BudgetExceeded, spent
 from tiktok_research.channels import active_channels, import_csv
 from tiktok_research.collect import collect, scan_plan
-from tiktok_research.compare import compare, load_pairs
 from tiktok_research.config import Settings, load_settings, load_terms, week_of
-from tiktok_research.db import connect, iso
-from tiktok_research.download import download_week, pending, purge
+from tiktok_research.db import backup_weekly, connect
 from tiktok_research.experiments import import_excel
 from tiktok_research.gateways import ApifyGateway, GeminiGateway, TemporaryAIError
-from tiktok_research.report import build_context, save_report, write_excel, write_html
-from tiktok_research.score import fill_selection
+from tiktok_research.pick import forget_unused, measure, pick, quota
+from tiktok_research.process import ai_room, postpone, process, purge
+from tiktok_research.sources import with_source
+from tiktok_research.tikhub import TikHubGateway
 
 STEPS = {
-    "collect": "Quét kênh", "score": "Chọn video", "download": "Tải video",
-    "analyze": "Phân tích", "report": "Viết báo cáo",
+    "collect": "Quét kênh", "pick": "Chọn video", "process": "Tải và bóc kịch bản",
+    "ideas": "Viết kịch bản đề xuất",
 }
-KEYS = ("APIFY_TOKEN", "GEMINI_API_KEY")
+LABELS = STEPS | {"measure": "Đo lại view"}
+KEYS = ("APIFY_TOKEN", "TIKHUB_API_KEY", "GEMINI_API_KEY")
 
 
 def database_path(root: Path) -> Path:
@@ -44,6 +43,12 @@ def secrets_from(root: Path) -> dict[str, str]:
     return {k: (saved.get(k) or os.environ.get(k) or "").strip() for k in KEYS}
 
 
+def missing_keys(root: Path, settings: Settings) -> list[str]:
+    """Khóa còn thiếu cho nguồn dữ liệu đang chọn và Gemini."""
+    saved = secrets_from(root)
+    return [k for k in (settings.data.key, "GEMINI_API_KEY") if not saved[k]]
+
+
 def prepare(root: Path, conn: sqlite3.Connection) -> list[str]:
     """Nhập dữ liệu cũ một lần. Trả về thông báo cho người dùng."""
     messages = []
@@ -54,6 +59,7 @@ def prepare(root: Path, conn: sqlite3.Connection) -> list[str]:
             messages.append(f"Đã nhập {count} thử nghiệm từ Excel.")
     except PermissionError:
         messages.append("Chưa nhập được sheet Thử nghiệm vì file Excel đang mở.")
+    backup_weekly(database_path(root))
     return messages
 
 
@@ -61,14 +67,14 @@ def prepare(root: Path, conn: sqlite3.Connection) -> list[str]:
 class Estimate:
     channels: int
     videos: int
-    apify: float
+    data: float
     gemini: float
-    apify_left: float
+    data_left: float
     gemini_left: float
 
     @property
-    def apify_blocked(self) -> bool:
-        return self.apify > self.apify_left
+    def data_blocked(self) -> bool:
+        return self.data > self.data_left
 
     @property
     def gemini_blocked(self) -> bool:
@@ -76,30 +82,18 @@ class Estimate:
 
 
 def estimate(
-    conn: sqlite3.Connection, settings: Settings, week: str, videos_dir: Path, now: datetime
+    conn: sqlite3.Connection, settings: Settings, week: str, now: datetime
 ) -> Estimate:
-    a, g = settings.apify, settings.gemini
+    a, g = settings.data, settings.gemini
     plan = scan_plan(conn, settings, active_channels(conn), week)
     results = sum(limit * len(names) for limit, names in plan.items())
-    chosen, waiting = conn.execute(
-        "SELECT COUNT(*), COALESCE(SUM(video_id NOT IN (SELECT video_id FROM analyses)), 0)"
-        " FROM selections WHERE week=? AND status='active'", (week,),
-    ).fetchone()
-    used = conn.execute(
-        "SELECT COUNT(*) FROM analyses WHERE created_at LIKE ?", (iso(now)[:7] + "%",)
-    ).fetchone()[0]
-    room = max(0, g.max_videos_per_month - used)
-    new = max(0, 2 * settings.select.max_outliers - chosen)
-    videos = min(waiting + new, room)
-    downloads = min(len(pending(conn, week, videos_dir)) + new, room)
-    has_brief = conn.execute("SELECT 1 FROM briefs WHERE week=?", (week,)).fetchone()
-    per_video = g.cost(45 * g.tokens_per_second, g.expected_output_tokens)
-    brief = 0 if has_brief else g.cost(15_000, g.expected_output_tokens)
+    waiting = conn.execute("SELECT COUNT(*) FROM queue WHERE status='waiting'").fetchone()[0]
+    videos = min(waiting + sum(quota(conn, settings, now)), ai_room(conn, settings, now))
     return Estimate(
         channels=sum(len(n) for n in plan.values()), videos=videos,
-        apify=results * a.usd_per_result + downloads * a.usd_per_download,
-        gemini=videos * per_video + brief,
-        apify_left=max(0.0, a.monthly_cap_usd - spent(conn, "apify", now)),
+        data=results * a.usd_per_result + videos * a.usd_per_download,
+        gemini=videos * g.video_cost() + ideas.cost(settings),
+        data_left=max(0.0, a.monthly_cap_usd - spent(conn, settings.source, now)),
         gemini_left=max(0.0, g.monthly_cap_usd - spent(conn, "gemini", now)),
     )
 
@@ -119,6 +113,7 @@ class App:
     def conn(self) -> sqlite3.Connection:
         conn = connect(database_path(self.root))
         self.notes += prepare(self.root, conn)
+        self.settings = with_source(conn, self.settings)
         return conn
 
     def _secret(self, name: str) -> str:
@@ -128,8 +123,13 @@ class App:
         return value
 
     @cached_property
-    def apify(self):
-        return ApifyGateway(self._secret("APIFY_TOKEN"))
+    def source(self):
+        """Cổng tới nguồn dữ liệu đang chọn."""
+        _ = self.conn  # Lựa chọn nằm trong cơ sở dữ liệu nên phải mở trước.
+        data = self.settings.data
+        if self.settings.source == "tikhub":
+            return TikHubGateway(self._secret(data.key), data.usd_per_lookup)
+        return ApifyGateway(self._secret(data.key))
 
     @cached_property
     def gemini(self):
@@ -167,8 +167,10 @@ class App:
                         getattr(self, step)()
             jobs.finish(self.conn, self.job_id, "done", self.notes)
         except jobs.JobStopped as exc:
+            postpone(self.conn, self.now)  # Không để hàng chờ tự chạy lại ngay sau khi bấm dừng.
             jobs.finish(self.conn, self.job_id, "stopped", self.notes, str(exc))
         except Exception as exc:
+            postpone(self.conn, self.now)
             message = self._redact(str(exc)) or type(exc).__name__
             jobs.finish(self.conn, self.job_id, "failed", self.notes, message)
             raise
@@ -183,78 +185,37 @@ class App:
         if not channels:
             raise ValueError("Chưa có kênh nào đang theo dõi")
         purge(self.videos_dir, self.settings.retention.video_days, self.now)
+        forget_unused(self.conn, self.settings.retention.unused_days, self.now)
         failures = {}
         if scan_plan(self.conn, self.settings, channels, week_of(self.now), force):
             failures = collect(
-                self.conn, self.apify, self.settings, channels, self.now, force
+                self.conn, self.source, self.settings, channels, self.now, force
             )
         print(f"Quét xong, {len(failures)} kênh lỗi: {', '.join(failures) or 'không có'}")
 
-    def score(self) -> None:
-        added = fill_selection(self.conn, self.week, self.now, self.settings.select)
-        print(f"Đã chọn thêm {added} video")
+    def pick(self) -> None:
+        print(f"Đã chọn thêm {pick(self.conn, self.settings, self.now)} video")
 
-    def download(self) -> None:
-        count = len(active_channels(self.conn))
-        result = {"failed": 0, "skipped": 0}
-        # Đã trả tiền tải thì phải lưu xong file, nên bước này không dừng giữa chừng.
-        progress = self._progress("download", stoppable=False)
-        try:
-            for _ in range(2):  # Vòng hai tải video thay thế cho video lỗi.
-                if not pending(self.conn, self.week, self.videos_dir):
-                    break
-                result = download_week(
-                    self.conn, self.apify, self.settings, self.week, count,
-                    self.videos_dir, self.now, progress,
-                )
-                print(f"Tải video: {result}")
-                if not result["failed"]:
-                    break
-                fill_selection(self.conn, self.week, self.now, self.settings.select)
-        except (ApifyError, BudgetExceeded) as exc:
-            self.notes.append(f"Chưa tải đủ video: {self._redact(str(exc))}")
-        if result["skipped"]:
-            self.notes.append(
-                f"{result['skipped']} video chưa tải để giữ hạn mức tháng cho các lần quét sau."
-            )
-
-    def analyze(self) -> None:
-        waiting = self.conn.execute(
-            "SELECT 1 FROM selections WHERE week=? AND status='active'"
-            " AND video_id NOT IN (SELECT video_id FROM analyses)", (self.week,),
-        ).fetchone()
-        if not waiting:
-            return
-        try:
-            result = analyze_week(
-                self.conn, self.gemini, self.settings, self.terms, self.week,
-                self.videos_dir, self.now, self._progress("analyze"),
-            )
-            print(f"Phân tích: {result}")
-        except BudgetExceeded as exc:
-            self.notes.append(f"Dừng phân tích vì chạm trần: {exc}")
-
-    def report(self) -> None:
-        findings = compare(load_pairs(self.conn))
-        brief = None
-        try:
-            brief = make_brief(
-                self.conn, self.gemini, self.settings, self.terms, findings,
-                self.week, self.now,
-            )
-        except (BudgetExceeded, TemporaryAIError, ValidationError, errors.APIError) as exc:
-            self.notes.append(f"Chưa viết được phần tổng hợp ({type(exc).__name__}).")
-        if brief and len(brief.ideas) < 3:
-            self.notes.append(f"Chỉ có {len(brief.ideas)} ý tưởng đạt điều kiện tuân thủ.")
-        context = build_context(
-            self.conn, self.settings, self.week, self.now, findings, brief, self.notes
+    def process(self) -> None:
+        # Tải và bóc xong video nào lưu video đó, nên dừng giữa chừng không mất phần đã trả tiền.
+        result = process(
+            self.conn, self.source, self.gemini, self.settings, self.terms, self.videos_dir,
+            self.now, self._progress("process"),
         )
-        save_report(self.conn, context)
-        base = self.root / "reports" / f"tiktok-{self.week}"
-        write_html(context, base.with_suffix(".html"))
+        print(f"Bóc kịch bản: {result}")
+        if result["waiting"]:
+            self.notes.append(f"{result['waiting']} video sẽ tự thử lại sau 30 phút.")
+        if result["stuck"]:
+            self.notes.append(f"{result['stuck']} video cần xem lại ở Lấy dữ liệu, mục Hàng chờ.")
+
+    def ideas(self) -> None:
         try:
-            write_excel(self.conn, context, base.with_suffix(".xlsx"))
-        except RuntimeError as exc:
-            # Web vẫn xem và tải được báo cáo, nên file đang mở không làm hỏng lượt chạy.
-            self.notes.append(str(exc))
-        print(f"Báo cáo: {base}.html và {base}.xlsx")
+            count = ideas.make_scripts(
+                self.conn, self.gemini, self.settings, self.terms, self.now
+            )
+            print(f"Đã viết {count} kịch bản đề xuất")
+        except (BudgetExceeded, TemporaryAIError, ValidationError, errors.APIError) as exc:
+            self.notes.append(f"Chưa viết được kịch bản đề xuất ({type(exc).__name__}).")
+
+    def measure(self) -> None:
+        self.notes.append(f"Đã đo lại {measure(self.conn, self.source, self.settings, self.now)} video.")

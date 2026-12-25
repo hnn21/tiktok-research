@@ -1,6 +1,6 @@
 """Định dạng số, tiền và giờ theo cách đọc của người Việt."""
 
-from datetime import datetime
+from datetime import date, datetime
 
 from tiktok_research.config import VN
 
@@ -18,6 +18,8 @@ def pct(value: float | None) -> str:
 
 
 def usd(value: float | None) -> str:
+    if value is not None and 0 < value < 0.005:
+        return "dưới $0,01"
     return "–" if value is None else f"${value:.2f}".replace(".", ",")
 
 
@@ -31,4 +33,14 @@ def day(value: str | None) -> str:
     return datetime.fromisoformat(value).strftime("%d/%m/%Y") if value else "–"
 
 
-FILTERS = {"num": num, "dec": dec, "pct": pct, "usd": usd, "moment": moment, "day": day}
+def vnday(value: date | datetime) -> str:
+    if isinstance(value, datetime):
+        value = value.astimezone(VN)
+    return value.strftime("%d/%m/%Y")
+
+
+def seconds(value: float | None) -> str:
+    return "–" if value is None else f"{value:g}".replace(".", ",")
+
+
+FILTERS = {"vnday": vnday, "seconds": seconds, "num": num, "dec": dec, "pct": pct, "usd": usd, "moment": moment, "day": day}

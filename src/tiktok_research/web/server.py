@@ -8,6 +8,7 @@ import httpx
 import uvicorn
 
 from tiktok_research.web.app import APP_ID, create_app
+from tiktok_research.web.auto import watch
 
 HOST, PORT = "127.0.0.1", 8000
 
@@ -46,6 +47,7 @@ def serve(root: Path, port: int = PORT, open_browser: bool = True) -> int:
             webbrowser.open(url)
         return 0
     app = create_app(root)
+    threading.Thread(target=watch, args=(app,), daemon=True).start()
     if open_browser:
         threading.Thread(target=_open_when_ready, args=(url, port), daemon=True).start()
     print(f"TikTok Research đang mở tại {url}")

@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% import "video_macros.html" as m %}
+{% block title %}{{ v.title }}{% endblock %}
+{% block main %}
+{% set a = v.analysis %}
+<p><a href="/tra-cuu">← Kho video</a></p>
+<div class="head"><div><h1>{{ v.title }}</h1><p class="muted">{{ v.channel }}. {{ v.sources|join(", ") }}. {{ v.category }}. Đăng {{ v.created|vnday }}{% if v.duration %}, {{ v.duration|seconds }} giây{% endif %}{% if v.is_ad %}. Có cờ quảng cáo{% endif %}{% if v.rank %}. Hạng {{ v.rank }} trong TOP {{ v.rank_period }} ngày nạp {{ v.rank_day|day }}{% endif %}</p></div>
+<div class="actions"><a class="button" href="{{ v.url }}" target="_blank" rel="noreferrer">Xem trên TikTok</a>{% if not v.queue %}<button type="button"{% if not a %} class="primary"{% endif %} data-dialog="boc">{{ "Phân tích lại" if a else "Bóc kịch bản" }}</button>{% endif %}</div></div>
+<dl class="facts tiles"><div><dt>Tổng view</dt><dd>{{ v.views|num }}</dd></div><div><dt>View trong 7 ngày</dt><dd>{% if v.gain is none %}–<span> chưa đủ số đo</span>{% else %}{{ v.gain|num }}{% endif %}</dd></div><div><dt>View tăng/ngày</dt><dd>{{ v.per_day|num }}</dd></div><div><dt>Tương tác</dt><dd>{{ v.engagement|pct }}</dd></div><div><dt>Lưu, chia sẻ</dt><dd>{{ v.saves|pct }}</dd></div></dl>
+{% if v.queue %}<h2>Kịch bản</h2><p>{{ m.state(v) }} {{ v.queue.reason }}{% if v.queue.next_try_at %}. App tự thử lại lúc {{ v.queue.next_try_at|moment }}{% endif %}</p><p><a href="/nap/hang-cho">Mở Hàng chờ</a></p>{% endif %}
+{% if a %}
+<h2>Cách dựng kịch bản</h2><p>{{ v.structure }}</p>
+{{ m.strip(a.scenes) }}
+<dl class="facts small"><div><dt>Hook</dt><dd>{{ a.hook_type }}</dd></div><div><dt>Định dạng</dt><dd>{{ a.format }}</dd></div><div><dt>Mục đích, CTA</dt><dd>{{ a.goal }}, {{ a.cta }}</dd></div><div><dt>Nhịp dựng</dt><dd>Khoảng {{ a.estimated_cuts }} lần cắt. {{ a.pacing }}</dd></div><div><dt>Âm thanh</dt><dd>{{ a.audio }}</dd></div>{% if a.offer %}<div><dt>Ưu đãi</dt><dd>{{ a.offer }}</dd></div>{% endif %}</dl>
+<table class="cards"><thead><tr><th class="narrow">Cảnh</th><th class="narrow">Giây</th><th>Vai trò</th><th>Hình ảnh, góc máy</th><th>Lời nói</th><th>Chữ trên hình</th><th>Tác dụng</th></tr></thead><tbody>
+{% for s in a.scenes %}<tr><td data-label="Cảnh">{{ loop.index }}</td><td class="narrow" data-label="Giây">{{ s.start_second|seconds }}–{{ s.end_second|seconds }}</td><td data-label="Vai trò">{{ s.role }}</td><td data-label="Hình ảnh"><div>{{ s.visual }}<div class="sub">{{ s.camera }}</div></div></td><td data-label="Lời nói">{{ s.speech or "–" }}</td><td data-label="Chữ trên hình">{{ s.on_screen_text or "–" }}</td><td data-label="Tác dụng">{{ s.purpose }}</td></tr>{% endfor %}</tbody></table>
+<h2>{{ "Cần chú ý ở video sau" if "DHC" in v.sources else "DHC học được gì" }}</h2><ul>{% for x in a.lessons %}<li>{{ x }}</li>{% endfor %}</ul>
+{% if a.risks %}<div class="warn"><strong>Cờ tuân thủ</strong><ul>{% for r in a.risks %}<li>{{ r.level|capitalize }}: {{ r.content }} ({{ r.reason }})</li>{% endfor %}</ul></div>{% endif %}
+<p class="hint gap">AI bóc lúc {{ v.analysed_at|moment }}, mức chắc chắn {{ a.confidence }}{% if a.unclear %}. Chưa rõ: {{ a.unclear }}{% endif %}{% if versions %}. Đang giữ {{ versions }} bản cũ{% endif %}.</p>
+{% elif not v.queue %}<h2>Kịch bản</h2><p>Video này chưa được bóc kịch bản.</p>{% endif %}
+<h2>View qua từng lần đo</h2>
+<table class="cards"><thead><tr><th>Ngày đo</th><th class="n">Tổng view</th><th class="n">View tăng/ngày</th><th>Mức tăng</th><th>Nhịp</th></tr></thead><tbody>
+{% for h in v.history %}<tr><td data-label="Ngày đo">{{ h.at|vnday }}</td><td class="n" data-label="Tổng view">{{ h.views|num }}</td><td class="n" data-label="View tăng/ngày">{{ h.per_day|num }}</td><td data-label="Mức tăng" class="barcell">{{ m.bar(h.per_day, peak) }}</td><td data-label="Nhịp">{{ m.pace(h.pace) }}</td></tr>{% endfor %}</tbody></table>
+{% if v.caption %}<h2>Caption</h2><p class="caption">{{ v.caption }}</p>{% endif %}
+<dialog id="boc" aria-labelledby="boc-td"><h2 id="boc-td">{{ "Phân tích lại video này?" if a else "Bóc kịch bản video này?" }}</h2><p>Dự kiến tốn {{ cost|usd }}.{% if a %} Bản hiện tại được giữ trong kho.{% endif %}</p><div class="actions"><form method="post" action="/video/{{ v.id }}/boc"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="primary">Đưa vào hàng chờ</button></form><form method="dialog"><button>Quay lại</button></form></div></dialog>
+{% endblock %}

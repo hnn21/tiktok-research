@@ -1,0 +1,27 @@
+{% macro name(v, context=true) %}<div><a href="/video/{{ v.id }}">{{ v.title }}</a>{% if context %}<div class="sub">{{ v.channel }}, đăng {{ v.created|vnday }}{% if v.is_ad %}, có cờ quảng cáo{% endif %}</div>{% endif %}</div>{% endmacro %}
+
+{% macro pace(name) %}<span class="tag{{ ' ok' if name == 'Đang tăng' else ' wait' if name == 'Mới' else '' }}">{{ name }}</span>{% endmacro %}
+
+{% macro gain(value) %}{% if value is none %}Chưa đủ số đo{% else %}{{ value|num }}{% endif %}{% endmacro %}
+
+{% macro state(v) %}<span class="tag{{ ' ok' if v.state == 'Đã lưu' else ' wait' if v.state == 'Đang chờ' else ' bad' if v.queue else '' }}">{{ v.state }}</span>{% endmacro %}
+
+{% macro recipe(v) %}{% if v.analysis %}<div class="recipe">{{ v.structure }}<div class="sub">{{ v.duration|seconds }} giây, khoảng {{ v.analysis.estimated_cuts }} lần cắt</div></div>{% else %}{{ state(v) }}{% endif %}{% endmacro %}
+
+{% macro strip(scenes) %}
+{% set length = scenes|map(attribute="end_second")|max or 1 %}
+<svg class="strip" width="100%" height="38" aria-hidden="true">{% for s in scenes %}{% set x = s.start_second / length * 100 %}{% set w = (s.end_second - s.start_second) / length * 100 %}<rect class="{{ 'key' if s.role in ('hook', 'giới thiệu sản phẩm', 'CTA') else '' }}" x="{{ x|round(2) }}%" width="{{ [w - 0.3, 0.3]|max|round(2) }}%" height="38"/><text x="{{ (x + w / 2)|round(2) }}%" y="24" text-anchor="middle">{{ loop.index }}</text>{% endfor %}</svg>
+<p class="hint">Mỗi ô là một cảnh, rộng theo thời lượng. Màu vàng: hook, sản phẩm và CTA.</p>
+{% endmacro %}
+
+{% macro bar(value, peak, weak=false) %}<svg class="bar{{ ' weak' if weak }}" width="100%" height="12" aria-hidden="true"><rect width="{{ (value / peak * 100)|round(1) if peak else 0 }}%" height="12" rx="2"/></svg>{% endmacro %}
+
+{# Một dòng tóm tắt, bấm vào thì mở cách dựng ngay tại chỗ. #}
+{% macro glance(v) %}{% set a = v.analysis %}
+<details class="glance"><summary><span class="what"><strong>{{ v.title }}</strong><span class="sub">{{ v.channel }}, đăng {{ v.created|vnday }}{% if v.is_ad %}, có cờ quảng cáo{% endif %}</span></span><span class="much"><strong>{{ v.per_day|num }}</strong> <span class="sub">view/ngày</span></span>{{ pace(v.pace) }}</summary>
+<div class="inside">{% if a %}
+<p><strong>{{ v.structure }}</strong></p>{{ strip(a.scenes) }}
+<dl class="pairs"><div><dt>Hook</dt><dd>{{ a.hook_type }}{% if a.scenes[0].speech %}: “{{ a.scenes[0].speech }}”{% endif %}</dd></div><div><dt>Mục đích</dt><dd>{{ a.goal }}, {{ v.duration|seconds }} giây, khoảng {{ a.estimated_cuts }} lần cắt</dd></div>{% if a.lessons %}<div><dt>Học được</dt><dd>{{ a.lessons[0] }}</dd></div>{% endif %}</dl>
+<p><a href="/video/{{ v.id }}">Xem kịch bản từng cảnh và số liệu</a></p>
+{% else %}<p>{{ state(v) }} Video này chưa có kịch bản. <a href="/video/{{ v.id }}">Mở video để bóc</a></p>{% endif %}</div></details>
+{% endmacro %}

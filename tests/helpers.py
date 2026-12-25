@@ -1,3 +1,4 @@
+import json
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -25,11 +26,11 @@ def fresh_db(path=":memory:"):
     return conn
 
 
-def item(video_id, username="a", days=5.0, views=100, **extra):
-    created = (NOW - timedelta(days=days)).isoformat().replace("+00:00", "Z")
+def item(video_id, username="a", days=5.0, views=100, now=NOW, **extra):
+    created = (now - timedelta(days=days)).isoformat().replace("+00:00", "Z")
     return {
-        "id": video_id, "webVideoUrl": f"https://www.tiktok.com/@{username}/video/{video_id}",
-        "createTimeISO": created, "text": "caption", "hashtags": [{"name": "dhc"}],
+        "id": video_id, "webVideoUrl": link(video_id, username),
+        "createTimeISO": created, "text": f"caption {video_id}", "hashtags": [{"name": "dhc"}],
         "authorMeta": {"name": username}, "videoMeta": {"duration": 30},
         "musicMeta": {"musicName": "m"}, "playCount": views, "diggCount": 5,
         "commentCount": 1, "shareCount": 2, "collectCount": 3,
@@ -37,38 +38,68 @@ def item(video_id, username="a", days=5.0, views=100, **extra):
     }
 
 
+def link(video_id, username="a"):
+    return f"https://www.tiktok.com/@{username}/video/{video_id}"
+
+
 class FakeApify:
-    def __init__(self, *results, broken=()):
+    """results: kết quả quét kênh. details: ghi đè kết quả của từng video; None là không có.
+
+    shop: link file của video giỏ hàng, lấy qua công cụ thứ hai."""
+
+    def __init__(self, *results, details=None, broken=(), shop=None):
         self.results = list(results)
+        self.details = details or {}
         self.broken = set(broken)
+        self.shop = shop or {}
         self.inputs = []
 
     def run(self, actor, run_input, max_charge_usd):
         self.inputs.append(run_input)
-        if "postURLs" in run_input:
-            items = [
-                {"id": u.rsplit("/", 1)[1], "videoMeta": {"downloadAddr": u}}
-                for u in run_input["postURLs"]
-            ]
-        else:
-            items = self.results.pop(0)
+        if "post_awemeId" in run_input:
+            video_id = run_input["post_awemeId"]
+            urls = self.shop.get(video_id)
+            if isinstance(urls, Exception):
+                raise urls
+            found = [{"aweme_detail": {
+                "aweme_id": video_id, "video": {"play_addr": {"url_list": urls}}}}]
+            return ActorResult("SUCCEEDED", found if urls else [], 0.0, {})
+        if "postURLs" not in run_input:
+            return ActorResult("SUCCEEDED", self.results.pop(0), 0.0, {})
+        items = []
+        for url in run_input["postURLs"]:
+            username, _, video_id = url.split("@")[1].split("/")
+            found = self.details.get(video_id, item(video_id, username))
+            if found is not None:
+                meta = {"duration": 30, "downloadAddr": url} | found["videoMeta"]
+                items.append({**found, "videoMeta": meta})
         return ActorResult("SUCCEEDED", items, 0.0, {})
 
     def fetch_file(self, url, target):
-        if target.stem in self.broken:
+        if target.stem in self.broken or "hong" in url:
             raise ValueError("hỏng")
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(b"video")
 
 
+def scene(role, start, end, **extra):
+    return {
+        "start_second": start, "end_second": end, "role": role, "visual": "Cận mặt",
+        "camera": "Cận cảnh", "speech": "Da bạn còn cặn trang điểm?", "on_screen_text": "",
+        "purpose": "Giữ người xem", **extra,
+    }
+
+
 ANALYSIS = {
-    "hook_speech": "Da bạn còn cặn trang điểm?", "hook_text": "", "hook_visual": "Cận mặt",
-    "hook_type": "câu hỏi",
-    "segments": [{"start_second": 0, "end_second": 3, "kind": "vấn đề", "summary": "Cặn"}],
-    "format": "review", "talking_head": True, "estimated_scenes": 4, "audio": "lời nói",
+    "title": "Cặn trang điểm còn sót", "category": "Tẩy trang", "goal": "Chuyển đổi",
+    "hook_type": "câu hỏi", "format": "review", "talking_head": True, "estimated_cuts": 12,
+    "pacing": "Nhanh", "audio": "lời nói",
+    "scenes": [scene("hook", 0, 3), scene("demo", 3, 20), scene("CTA", 20, 30)],
     "products": ["Dầu tẩy trang"], "main_benefits": ["Làm sạch"], "offer": "",
-    "objections": [], "cta": "giỏ hàng", "risks": [], "confidence": "cao", "unclear": "",
+    "objections": [], "cta": "giỏ hàng", "lessons": ["Hỏi đúng thói quen"], "risks": [],
+    "confidence": "cao", "unclear": "",
 }
+GOOD = json.dumps(ANALYSIS, ensure_ascii=False)
 
 
 class FakeGemini:
@@ -79,4 +110,6 @@ class FakeGemini:
     def generate(self, prompt, schema, video=None):
         self.prompts.append(prompt)
         text = self.texts.pop(0) if len(self.texts) > 1 else self.texts[0]
+        if isinstance(text, Exception):
+            raise text
         return Generation(text, 1000, 100)

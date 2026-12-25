@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Hàng chờ{% endblock %}
+{% macro hidden() %}<input type="hidden" name="csrf" value="{{ csrf }}">{% endmacro %}
+{% block main %}
+<h1>Hàng chờ bóc kịch bản</h1>
+<p class="muted">Video đã lưu nhưng chưa có kịch bản, và video gặp lỗi cần bạn xem.</p>
+{% if error %}<p class="warn" role="alert">{{ error }}</p>{% endif %}
+{% if not keys_ready %}<p class="warn">Thiếu khóa dịch vụ nên hàng chờ chưa chạy. <a href="/chay">Xem hướng dẫn</a></p>{% endif %}
+<section class="panel split"><div><strong>Tự bóc khi có video mới: {{ "đang bật" if auto_on else "đang tắt" }}</strong><p class="hint">Gemini quá tải thì thử lại mỗi 30 phút, tối đa 5 lần. App phải đang mở và còn hạn mức tháng.</p></div>
+<form method="post" action="/nap/tu-dong">{{ hidden() }}<input type="hidden" name="on" value="{{ 0 if auto_on else 1 }}"><button>{{ "Tắt tự động" if auto_on else "Bật tự động" }}</button></form></section>
+{% if ready and not job and not auto_on %}<form method="post" action="/nap/xu-ly">{{ hidden() }}<button>Bóc {{ ready }} video ngay, khoảng {{ (ready * per_video)|usd }}</button></form>{% endif %}
+{% for w in waiting %}<div class="item"><strong>{{ (w.caption or "")[:70] or "Video " ~ w.video_id }}</strong>
+<div>{% if w.status == "waiting" %}<span class="tag wait">Đang chờ</span>{% elif w.status == "no_file" %}<span class="tag bad">Không tải được</span>{% else %}<span class="tag bad">Lỗi, cần xem</span>{% endif %} {{ w.reason }}{% if w.next_try_at %}{{ ". " if w.reason }}Thử lại lúc {{ w.next_try_at|moment }}{% endif %}</div>
+<div class="sub"><a href="{{ w.url }}" target="_blank" rel="noreferrer">Xem trên TikTok</a>{% if w.stored %} · <a href="/video/{{ w.video_id }}">Xem số liệu</a>{% endif %}</div>
+{% if w.status != "waiting" %}<form method="post" action="/nap/{{ w.video_id }}/thu-lai">{{ hidden() }}<button>Thử lại</button></form>
+{% if w.stored %}<details><summary>Dùng file MP4 công ty có quyền dùng</summary><form method="post" action="/nap/{{ w.video_id }}/file" enctype="multipart/form-data">{{ hidden() }}<label for="f-{{ w.video_id }}">File MP4, tối đa 300 MB</label><input id="f-{{ w.video_id }}" type="file" name="file" accept="video/mp4" required><button>Gửi file</button></form></details>{% endif %}{% endif %}</div>
+{% else %}<p>Không có video nào đang chờ.</p>{% endfor %}
+{% endblock %}

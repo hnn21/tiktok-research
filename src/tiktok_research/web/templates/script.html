@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}{{ s.title }}{% endblock %}
+{% block main %}
+<p><a href="/kich-ban">← Kịch bản đề xuất</a></p>
+<div class="head"><div><h1>{{ s.title }}</h1><p class="muted">{{ s.goal }}, {{ s.category }}, {{ s.scenes[-1].end_second|seconds }} giây. AI viết lúc {{ s.created_at|moment }}.</p></div>
+{% if experiment_id %}<a class="button" href="/thu-nghiem/{{ experiment_id }}">Xem kết quả quay thử</a>{% else %}<form method="post" action="/kich-ban/{{ s.id }}/thu-nghiem"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="primary">Thêm vào Quay thử</button></form>{% endif %}</div>
+<p>{{ s.why }}</p>
+<table class="cards"><thead><tr><th class="narrow">Giây</th><th>Vai trò</th><th>Cảnh quay</th><th>Lời nói</th><th>Chữ trên hình</th></tr></thead><tbody>
+{% for c in s.scenes %}<tr><td class="narrow" data-label="Giây">{{ c.start_second|seconds }}–{{ c.end_second|seconds }}</td><td data-label="Vai trò">{{ c.role }}</td><td data-label="Cảnh quay">{{ c.shot }}</td><td data-label="Lời nói"><div>{{ c.speech or "–" }}{% if loop.first %}<div class="sub">Bản B: {{ s.hook_b }}</div>{% endif %}</div></td><td data-label="Chữ trên hình">{{ c.on_screen_text or "–" }}</td></tr>{% endfor %}</tbody></table>
+<h2>Học từ video</h2><ul>{% for id in s.reference_video_ids %}<li><a href="/video/{{ id }}">{{ titles.get(id, "Video " ~ id) }}</a></li>{% endfor %}</ul>
+<div class="two"><div><h2>Đo kết quả</h2><ul><li>Quay hai bản, chỉ khác câu hook.</li><li>So tỷ lệ click và đơn hàng sau 7 ngày.</li><li>Nhập kết quả ở Quay thử. Số liệu này không gửi cho AI.</li></ul></div>
+<div><h2>Trước khi đăng</h2><div class="warn"><ul><li>Pháp chế duyệt phần công dụng.</li><li>Không nói “chữa”, “trị” hoặc cam kết hiệu quả.</li><li>Không dùng hình ảnh nhân viên y tế.</li></ul></div></div></div>
+{% endblock %}

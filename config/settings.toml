@@ -1,9 +1,29 @@
 [apify]
+label = "Apify"
+key = "APIFY_TOKEN"
 profile_actor = "clockworks/tiktok-profile-scraper"
 video_actor = "clockworks/tiktok-video-scraper"
+search_actor = "clockworks/tiktok-scraper"
+# Lấy file của video gắn giỏ hàng. Để trống "" nếu Pháp chế không cho dùng.
+shop_actor = "scraptik/tiktok-api"
 monthly_cap_usd = 5.0
-usd_per_result = 0.005
+usd_per_result = 0.003
 usd_per_download = 0.0043
+usd_per_shop_video = 0.002
+usd_per_lookup = 0.003
+results_per_channel = 10
+first_results_per_channel = 20
+
+# TikHub tính 0,001 USD mỗi lượt gọi: một lượt được tới 20 video của kênh, hoặc một video lẻ.
+[tikhub]
+label = "TikHub"
+key = "TIKHUB_API_KEY"
+profile_actor = "/api/v1/tiktok/app/v3/fetch_user_post_videos"
+video_actor = "/api/v1/tiktok/app/v3/fetch_one_video"
+monthly_cap_usd = 1.0
+usd_per_result = 0.0001
+usd_per_lookup = 0.001
+usd_per_download = 0.001
 results_per_channel = 10
 first_results_per_channel = 20
 
@@ -13,19 +33,17 @@ monthly_cap_usd = 5.0
 input_usd_per_million = 1.5
 output_usd_per_million = 7.5
 tokens_per_second = 300
-expected_output_tokens = 3000
+expected_output_tokens = 4300
 max_videos_per_month = 80
-prompt_version = "v1"
+prompt_version = "v2"
 
 [select]
-min_age_days = 3
-max_age_days = 90
-min_peers = 5
-outlier_score = 2.0
-control_min = 0.5
-control_max = 1.2
-max_outliers = 10
+competitors_per_week = 5
 max_per_channel = 2
+dhc_first = 5
+dhc_per_week = 2
+max_age_days = 30
 
 [retention]
 video_days = 30
+unused_days = 90

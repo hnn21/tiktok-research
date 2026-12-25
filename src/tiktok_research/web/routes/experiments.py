@@ -3,7 +3,6 @@ from fastapi import APIRouter, HTTPException, Request
 from tiktok_research.experiments import (
     STATUSES, delete_experiment, get_experiment, list_experiments, save_experiment,
 )
-from tiktok_research.report import report_weeks
 from tiktok_research.validation import FormError
 from tiktok_research.web.common import Conn, Form, go, page
 
@@ -36,10 +35,9 @@ def form_page(request, conn, item: dict | None, status=200, form=None, errors=No
 @router.get("")
 def show(request: Request, conn: Conn, trang_thai: str = ""):
     chosen = trang_thai if trang_thai in STATUSES else ""
-    weeks = report_weeks(conn)
     return page(
         request, conn, "experiments.html", "experiments", statuses=STATUSES, chosen=chosen,
-        rows=list_experiments(conn, chosen), latest=weeks[0] if weeks else "",
+        rows=list_experiments(conn, chosen),
     )
 
 

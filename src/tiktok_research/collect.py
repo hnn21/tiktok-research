@@ -23,9 +23,9 @@ def check_schema(items: list[dict]) -> None:
     for item in items:
         missing = [k for k in REQUIRED if not item.get(k)]
         if missing:
-            raise SchemaChanged(f"Apify thiếu trường bắt buộc: {', '.join(missing)}")
+            raise SchemaChanged(f"Nguồn dữ liệu thiếu trường bắt buộc: {', '.join(missing)}")
     if items and not any("playCount" in i for i in items):
-        raise SchemaChanged("Apify không còn trả về playCount")
+        raise SchemaChanged("Nguồn dữ liệu không còn trả về lượt xem")
 
 
 def flag(value) -> int | None:
@@ -44,8 +44,10 @@ def store(conn: sqlite3.Connection, username: str, item: dict, scanned_at: str) 
     tags = [t.get("name") for t in item.get("hashtags") or [] if t.get("name")]
     created = datetime.fromisoformat(item["createTimeISO"].replace("Z", "+00:00"))
     conn.execute(
-        "INSERT INTO videos VALUES(?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET"
-        " caption=excluded.caption, is_ad=excluded.is_ad, is_pinned=excluded.is_pinned",
+        "INSERT INTO videos(id, username, url, caption, hashtags, created_at, duration, music,"
+        " is_ad, is_pinned, is_slideshow) VALUES(?,?,?,?,?,?,?,?,?,?,?)"
+        " ON CONFLICT(id) DO UPDATE SET"
+        " caption=excluded.caption, is_ad=COALESCE(excluded.is_ad, is_ad), is_pinned=excluded.is_pinned",
         (
             str(item["id"]), username, item["webVideoUrl"], item.get("text"),
             json.dumps(tags, ensure_ascii=False), iso(created), meta.get("duration"),
@@ -76,9 +78,9 @@ def scan_plan(
         if c.username in done and not force:
             continue
         default = (
-            settings.apify.results_per_channel
+            settings.data.results_per_channel
             if c.username in seen
-            else settings.apify.first_results_per_channel
+            else settings.data.first_results_per_channel
         )
         groups[c.limit or default].append(c.username)
     return groups
@@ -103,13 +105,13 @@ def collect(
     scanned_at = iso(now)
     for limit, names in groups.items():
         result = run_actor(
-            conn, gateway, settings, "collect", settings.apify.profile_actor,
+            conn, gateway, settings, "collect", settings.data.profile_actor,
             {
                 "profiles": names, "resultsPerPage": limit,
                 "profileSorting": "latest", "excludePinnedPosts": True,
                 "shouldDownloadVideos": False,
             },
-            expected=limit * len(names), unit_usd=settings.apify.usd_per_result, now=now,
+            expected=limit * len(names), unit_usd=settings.data.usd_per_result, now=now,
         )
         good = [i for i in result.items if not (i.get("errorCode") or i.get("error"))]
         check_schema(good)
