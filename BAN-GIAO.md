@@ -33,7 +33,7 @@ Thiết kế đang dùng: mục 16 đến 18 của `docs/superpowers/specs/2026-
 - Douyin chưa làm. Nút đã có nhưng khóa, chờ thử thật 1 kênh (dưới 0,15 USD, xin duyệt trước).
 - Lịch tự quét đối thủ và tự đo view chưa làm, chờ Pháp chế duyệt thu thập tự động. Hiện bấm tay.
 - Chưa có danh sách kênh đối thủ thật. Pháp chế chưa duyệt `config/compliance_terms.csv`.
-- Nhánh `webapp` chưa gộp vào `main`.
+- Nhánh `webapp` đã gộp vào `main` ngày 25/12/2026 (commit `0951a00`).
 
 ## Việc cần làm
 
