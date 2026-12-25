@@ -18,28 +18,21 @@ def test_every_form_of_one_link_is_one_video():
         f"https://tiktok.com.evil.test/@a/video/{B}",
     ])
     check = check_links(conn, text, lambda url: link(A))
-    assert [(i.rank, i.video_id) for i in check.items] == [(1, A), (5, B)]
+    assert [i.video_id for i in check.new] == [A, B]
     assert (len(check.new), check.known, len(check.bad), check.repeated) == (2, 0, 2, 3)
 
 
 def test_short_link_that_cannot_be_read_is_reported():
     check = check_links(fresh_db(), "https://vt.tiktok.com/ZSabc/", lambda url: None)
-    assert check.bad == ["https://vt.tiktok.com/ZSabc/"] and not check.items
+    assert check.bad == ["https://vt.tiktok.com/ZSabc/"] and not check.new
 
 
-def test_known_video_only_gets_a_new_rank():
+def test_known_video_is_not_queued_again():
     conn = fresh_db()
-    save_links(conn, check_links(conn, link(A), no_network), 7, NOW)
+    save_links(conn, check_links(conn, link(A), no_network), NOW)
     later = check_links(conn, f"{link(B)}\n{link(A)}", no_network)
     assert (len(later.new), later.known) == (1, 1)
-    save_links(conn, later, 7, NOW + timedelta(days=7))
-    assert conn.execute("SELECT COUNT(*) FROM queue").fetchone()[0] == 2
-    ranks = conn.execute("SELECT rank FROM rankings WHERE video_id=? ORDER BY captured_on", (A,))
-    assert [r[0] for r in ranks] == [1, 2]
-
-
-def test_single_videos_have_no_rank():
-    conn = fresh_db()
-    save_links(conn, check_links(conn, link(A), no_network), 0, NOW)
-    assert conn.execute("SELECT COUNT(*) FROM rankings").fetchone()[0] == 0
-    assert conn.execute("SELECT url FROM queue").fetchone()[0] == link(A)
+    save_links(conn, later, NOW + timedelta(days=7))
+    assert [tuple(r) for r in conn.execute("SELECT url, part FROM queue ORDER BY rowid")] == [
+        (link(A), "link"), (link(B), "link")]
+    assert not conn.execute("SELECT 1 FROM rankings").fetchone()  # link dán tay không có thứ hạng

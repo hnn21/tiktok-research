@@ -6,21 +6,9 @@ from fastapi import FastAPI
 
 from tiktok_research import jobs
 from tiktok_research.db import connect
-from tiktok_research.pipeline import database_path, missing_keys
+from tiktok_research.pipeline import PARTS, database_path, missing_keys
 from tiktok_research.process import workable
-from tiktok_research.web.routes.runs import launch
-
-SWITCH = "auto_process"
-
-
-def is_on(conn) -> bool:
-    row = conn.execute("SELECT value FROM meta WHERE key=?", (SWITCH,)).fetchone()
-    return row is None or row[0] == "1"
-
-
-def switch(conn, on: bool) -> None:
-    with conn:
-        conn.execute("INSERT OR REPLACE INTO meta VALUES(?,?)", (SWITCH, str(int(on))))
+from tiktok_research.web.routes.runs import is_auto, launch
 
 
 def tick(app: FastAPI) -> bool:
@@ -28,11 +16,12 @@ def tick(app: FastAPI) -> bool:
     root = app.state.root
     conn = connect(database_path(root))
     try:
-        if not is_on(conn) or missing_keys(root, app.state.settings) or jobs.current(conn):
+        if not is_auto(conn) or missing_keys(root, app.state.settings) or jobs.current(conn):
             return False
-        if not workable(conn, app.state.settings, root / "data/videos", jobs.utcnow()):
-            return False
-        return launch(app, conn, ("process",), "auto")
+        for part in PARTS:
+            if workable(conn, app.state.settings, root / "data/videos", jobs.utcnow(), part):
+                return launch(app, conn, ("process",), f"auto-{part}")
+        return False
     finally:
         conn.close()
 

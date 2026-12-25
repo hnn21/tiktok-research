@@ -31,7 +31,7 @@ def item(video_id, username="a", days=5.0, views=100, now=NOW, **extra):
     return {
         "id": video_id, "webVideoUrl": link(video_id, username),
         "createTimeISO": created, "text": f"caption {video_id}", "hashtags": [{"name": "dhc"}],
-        "authorMeta": {"name": username}, "videoMeta": {"duration": 30},
+        "authorMeta": {"id": f"id-{username}", "name": username, "nickName": f"Kênh {username}"}, "videoMeta": {"duration": 30},
         "musicMeta": {"musicName": "m"}, "playCount": views, "diggCount": 5,
         "commentCount": 1, "shareCount": 2, "collectCount": 3,
         "isAd": False, "isPinned": False, "isSlideshow": False, **extra,
@@ -92,6 +92,8 @@ def scene(role, start, end, **extra):
 
 ANALYSIS = {
     "title": "Cặn trang điểm còn sót", "category": "Tẩy trang", "goal": "Chuyển đổi",
+    "content_pillar": "Kiến thức chăm sóc", "content_angle_group": "Sửa sai lầm",
+    "content_angle": "Cặn trang điểm còn sót dù đã rửa mặt",
     "hook_type": "câu hỏi", "format": "review", "talking_head": True, "estimated_cuts": 12,
     "pacing": "Nhanh", "audio": "lời nói",
     "scenes": [scene("hook", 0, 3), scene("demo", 3, 20), scene("CTA", 20, 30)],

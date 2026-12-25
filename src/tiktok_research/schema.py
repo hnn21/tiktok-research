@@ -19,6 +19,14 @@ Role = Literal[
     "kết quả", "ưu đãi", "CTA", "khác",
 ]
 Goal = Literal["Quảng bá", "Chuyển đổi"]
+Pillar = Literal[
+    "Kiến thức chăm sóc", "Review và trải nghiệm", "Giới thiệu sản phẩm", "Khuyến mãi",
+    "Giải trí và bắt trend", "Câu chuyện thương hiệu", "Khác",
+]
+AngleGroup = Literal[
+    "Nêu nỗi đau", "Sửa sai lầm", "Hướng dẫn cách làm", "Trải nghiệm thật", "So sánh lựa chọn",
+    "Thành phần, kết cấu", "Kết quả trước sau", "Giá và ưu đãi", "Tình huống giải trí", "Khác",
+]
 
 
 class Scene(BaseModel):
@@ -43,6 +51,9 @@ class VideoAnalysis(BaseModel):
     title: str = Field(description="Tên gợi nhớ, tối đa 8 từ")
     category: str
     goal: Goal
+    content_pillar: Pillar
+    content_angle_group: AngleGroup
+    content_angle: str = Field(description="Góc khai thác riêng của video, một câu tối đa 15 từ")
     hook_type: Hook
     format: Format
     talking_head: bool

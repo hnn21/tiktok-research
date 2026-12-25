@@ -3,12 +3,12 @@
 {% macro table(rows) %}<table class="cards"><thead><tr><th>Kịch bản</th><th>Mục đích</th><th>Học từ video</th><th>Mức tin cậy</th><th>Quay thử</th></tr></thead><tbody>
 {% for s in rows %}<tr><td data-label="Kịch bản"><div><a href="/kich-ban/{{ s.id }}">{{ s.title }}</a><div class="sub">{{ s.category }}, {{ s.scenes[-1].end_second|seconds }} giây</div></div></td><td data-label="Mục đích">{{ s.goal }}</td><td data-label="Học từ video"><div>{% for id in s.reference_video_ids %}<div><a href="/video/{{ id }}">{{ titles.get(id, "Video " ~ id) }}</a></div>{% endfor %}</div></td><td data-label="Mức tin cậy"><span class="tag{{ ' ok' if s.signal else '' }}">{{ "Tín hiệu" if s.signal else "Ví dụ" }}</span></td><td data-label="Quay thử">{% if tried[s.id] %}<a href="/thu-nghiem/{{ tried[s.id] }}">Xem kết quả</a>{% else %}Chưa thêm{% endif %}</td></tr>{% endfor %}</tbody></table>{% endmacro %}
 {% block main %}
-<div class="head"><div><h1>Kịch bản đề xuất cho DHC</h1><p class="muted">AI viết từ những video thị trường đang tăng view. Mở kịch bản rồi thêm vào Quay thử khi muốn quay.</p></div>{% if sources and can_write %}<button type="button" class="primary" data-dialog="viet">Viết kịch bản mới</button>{% endif %}</div>
+<div class="head"><div><h1>Kịch bản đề xuất cho DHC</h1><p class="muted">AI học từ <a href="/kich-ban-mau">Kịch bản mẫu</a> bạn đánh dấu trước, rồi tới video thị trường đang tăng view. Mở kịch bản rồi thêm vào Quay thử khi muốn quay.</p></div>{% if sources and can_write %}<button type="button" class="primary" data-dialog="viet">Viết kịch bản mới</button>{% endif %}</div>
 {% if latest %}{{ table(latest) }}
 <p class="hint gap">Tín hiệu: học từ 3 video trở lên. Ví dụ: mới thấy ở 1 đến 2 video. Cả hai đều là giả thuyết để quay thử.</p>
 {% if sources and not can_write %}<p class="hint">Chưa có video mới được bóc từ lần viết gần nhất nên chưa cần viết lại.</p>{% endif %}
 {% elif sources %}<p>Đã có {{ sources }} kịch bản thị trường để học. Bấm Viết kịch bản mới để AI đề xuất.</p>
-{% else %}<p>Cần có video thị trường đã bóc kịch bản trước. <a href="/nap">Dán link TOP ngành</a></p>{% endif %}
+{% else %}<p>Cần có video thị trường đã bóc kịch bản trước. <a href="/chay">Mở Lấy dữ liệu</a></p>{% endif %}
 {% if older %}<details class="panel"><summary>Các lần viết trước ({{ older|length }} kịch bản)</summary>{{ table(older) }}</details>{% endif %}
 <dialog id="viet" aria-labelledby="viet-td"><h2 id="viet-td">Viết kịch bản từ {{ sources }} video đã bóc?</h2><p>Dự kiến tốn {{ script_cost|usd }} Gemini. Kịch bản cũ vẫn được lưu.</p><div class="actions"><form method="post" action="/kich-ban"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="primary">Viết và tính phí</button></form><form method="dialog"><button>Quay lại</button></form></div></dialog>
 {% endblock %}

@@ -2,7 +2,7 @@
 {% import "macros.html" as m %}
 {% block title %}Category{% endblock %}
 {% block main %}
-<h1>Category cần theo dõi</h1><p class="muted">Báo cáo và Kho video chỉ hiện video thuộc category được chọn.</p>
+<h1>Category cần theo dõi</h1><p class="muted">Báo cáo và Kho dữ liệu chỉ hiện video thuộc category được chọn.</p>
 <form method="post" action="/theo-doi/category" novalidate><input type="hidden" name="csrf" value="{{ csrf }}"><div class="cats">
 {% for c in categories %}<div class="switch"><input type="checkbox" id="cat-{{ c.id }}" name="cat-{{ c.id }}"{% if c.active %} checked{% endif %}{% if c.locked %} disabled{% endif %}><div><label for="cat-{{ c.id }}">{{ c.name }}</label><div class="sub">{% if c.locked %}{{ c.locked }}{% elif c.videos %}{{ c.videos }} video{% else %}Chưa có video{% endif %}</div></div></div>{% endfor %}</div>
 <div class="filter"><label class="sr" for="new">Tên category mới</label><div><input value="{{ new }}" placeholder="Thêm category mới" {{ m.attrs(errors, "new") }}>{{ m.error(errors, "new") }}</div><button>Lưu category</button></div>

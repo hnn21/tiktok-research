@@ -12,8 +12,9 @@ def test_collect_keeps_history_and_reports_empty_channel():
     failures = collect(conn, gateway, SETTINGS, CHANNELS, NOW)
     assert list(failures) == ["own"]
     assert conn.execute("SELECT views FROM snapshots").fetchone()[0] is None
-    assert gateway.inputs[0]["resultsPerPage"] == 20
+    assert gateway.inputs[0]["resultsPerPage"] == 40
     collect(conn, gateway, SETTINGS, CHANNELS, NOW + timedelta(days=7))
+    assert gateway.inputs[1]["resultsPerPage"] == 20
     assert conn.execute("SELECT COUNT(*) FROM snapshots WHERE video_id='1'").fetchone()[0] == 2
 
 
@@ -38,7 +39,7 @@ def test_flags_possible_gap_when_every_video_is_new():
     conn = fresh_db()
     one = CHANNELS[:1]
     later = NOW + timedelta(days=7)
-    new = [item(str(i), days=-1) for i in range(10, 20)]
+    new = [item(str(i), days=-1) for i in range(10, 30)]
     gateway = FakeApify([item("1")], new)
     collect(conn, gateway, SETTINGS, one, NOW)
     collect(conn, gateway, SETTINGS, one, later)

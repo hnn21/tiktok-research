@@ -1,112 +1,45 @@
 from fastapi import APIRouter, HTTPException, Request
 
 from tiktok_research import jobs
-from tiktok_research.intake import MAX_LINKS, PERIODS, check_links, redo, save_links
-from tiktok_research.pick import tracked
-from tiktok_research.process import workable
-from tiktok_research.web import auto
-from tiktok_research.web.common import Conn, Form, go, missing_keys, page, root_of
-from tiktok_research.web.routes.runs import launch
+from tiktok_research.intake import check_links, redo, save_links
+from tiktok_research.web.common import Conn, Form, go, root_of
+from tiktok_research.web.routes.runs import JOBS, launch, screen, set_auto, situation
 
 router = APIRouter(prefix="/nap")
 MAX_FILE = 300 * 1024 * 1024
 
 
-def per_video(request: Request) -> float:
-    settings = request.app.state.settings
-    return settings.data.usd_per_download + settings.gemini.video_cost()
-
-
-def screen(request: Request, conn, status: int = 200, **extra):
-    return page(
-        request, conn, "intake.html", "intake", status, periods=PERIODS,
-        per_video=per_video(request), max_links=MAX_LINKS,
-        **{"links": "", "period": 7, "check": None, "error": "", **extra},
-    )
-
-
-def queue_screen(request: Request, conn, status: int = 200, error: str = ""):
-    settings = request.app.state.settings
-    waiting = conn.execute(
-        "SELECT q.*, v.caption, v.id IS NOT NULL AS stored FROM queue q"
-        " LEFT JOIN videos v ON v.id=q.video_id ORDER BY q.status='waiting' DESC, q.added_at DESC"
-        " LIMIT 60"
-    ).fetchall()
-    return page(
-        request, conn, "queue.html", "queue", status, waiting=waiting, auto_on=auto.is_on(conn),
-        per_video=per_video(request), keys_ready=not missing_keys(request), error=error,
-        ready=len(workable(conn, settings, root_of(request) / "data/videos", jobs.utcnow())),
-    )
-
-
-def read(form: dict[str, str]) -> tuple[str, int]:
-    period = form.get("period", "")
-    return form.get("links", ""), int(period) if period in map(str, PERIODS) else 0
-
-
-@router.get("")
-def show(request: Request, conn: Conn):
-    return screen(request, conn)
-
-
-@router.get("/hang-cho")
-def show_queue(request: Request, conn: Conn):
-    return queue_screen(request, conn)
-
-
-@router.get("/do-lai")
-def show_measure(request: Request, conn: Conn):
-    again = len(tracked(conn, jobs.utcnow()))
-    return page(
-        request, conn, "measure.html", "measure", again=again,
-        again_cost=again * request.app.state.settings.data.usd_per_lookup,
-    )
-
-
 @router.post("/kiem-tra")
 def check(request: Request, conn: Conn, form: Form):
-    links, period = read(form)
+    links = form.get("links", "")
     try:
         result = check_links(conn, links)
     except ValueError as exc:
-        return screen(request, conn, 422, links=links, period=period, error=str(exc))
-    if not result.items and not result.bad:
-        return screen(request, conn, 422, period=period, error="Dán ít nhất một link video")
-    return screen(request, conn, links=links, period=period, check=result)
+        return screen(request, conn, 422, links=links, error=str(exc))
+    if not (result.new or result.known or result.bad):
+        return screen(request, conn, 422, error="Dán ít nhất một link video")
+    return screen(request, conn, links=links, check=result)
 
 
 @router.post("")
 def save(request: Request, conn: Conn, form: Form):
-    links, period = read(form)
+    """Đưa video mới vào hàng chờ rồi bóc ngay; thiếu khóa hoặc đang bận thì video nằm chờ."""
+    links = form.get("links", "")
     try:
         result = check_links(conn, links)
     except ValueError as exc:
-        return screen(request, conn, 422, links=links, period=period, error=str(exc))
-    save_links(conn, result, period, jobs.utcnow())
-    return go("/nap/hang-cho", "nap-luu")
+        return screen(request, conn, 422, links=links, error=str(exc))
+    save_links(conn, result, jobs.utcnow())
+    if not situation(request, conn)["why"]["link"]:
+        launch(request.app, conn, JOBS["link"], "link")
+    return go("/chay", "nap-luu", "phan-link")
 
 
 @router.post("/tu-dong")
 def toggle(conn: Conn, form: Form):
     on = form.get("on") == "1"
-    auto.switch(conn, on)
-    return go("/nap/hang-cho", "nap-bat" if on else "nap-tat")
-
-
-def start(request: Request, conn, step: str, back: str):
-    if missing_keys(request):
-        return go(back, "thieu-khoa")
-    return go(back, "" if launch(request.app, conn, (step,)) else "chay-ban")
-
-
-@router.post("/xu-ly")
-def run_queue(request: Request, conn: Conn, form: Form):
-    return start(request, conn, "process", "/nap/hang-cho")
-
-
-@router.post("/do-lai")
-def measure_again(request: Request, conn: Conn, form: Form):
-    return start(request, conn, "measure", "/nap/do-lai")
+    set_auto(conn, on)
+    return go("/chay", "nap-bat" if on else "nap-tat")
 
 
 def queued_or_404(conn, video_id: str):
@@ -123,7 +56,7 @@ def queued_or_404(conn, video_id: str):
 def retry(conn: Conn, video_id: str, form: Form):
     queued_or_404(conn, video_id)
     redo(conn, video_id, jobs.utcnow())
-    return go("/nap/hang-cho", "nap-lai")
+    return go("/chay", "nap-lai", "dang-cho")
 
 
 @router.post("/{video_id}/file")
@@ -133,7 +66,7 @@ async def upload(request: Request, conn: Conn, video_id: str, form: Form):
         raise HTTPException(404)
     file = (await request.form()).get("file")
     if file is None or isinstance(file, str) or (file.size or 0) > MAX_FILE:
-        return queue_screen(request, conn, 422, error="Chọn file MP4 nhỏ hơn 300 MB")
+        return screen(request, conn, 422, file_error="Chọn file MP4 nhỏ hơn 300 MB")
     folder = root_of(request) / "data/videos"
     folder.mkdir(parents=True, exist_ok=True)
     part = folder / f"{video_id}.part"
@@ -143,9 +76,9 @@ async def upload(request: Request, conn: Conn, video_id: str, form: Form):
                 target.write(chunk)
         with part.open("rb") as saved:
             if saved.read(12)[4:8] != b"ftyp":
-                return queue_screen(request, conn, 422, error="File này không phải MP4")
+                return screen(request, conn, 422, file_error="File này không phải MP4")
         part.replace(folder / f"{video_id}.mp4")
     finally:
         part.unlink(missing_ok=True)
     redo(conn, video_id, jobs.utcnow())
-    return go("/nap/hang-cho", "nap-file")
+    return go("/chay", "nap-file", "dang-cho")

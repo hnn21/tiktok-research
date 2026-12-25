@@ -4,6 +4,10 @@
 
 {% macro gain(value) %}{% if value is none %}Chưa đủ số đo{% else %}{{ value|num }}{% endif %}{% endmacro %}
 
+{% macro lift(v) %}{% if v.lift is not none %}<div class="sub">{{ v.lift|dec }} lần mức kênh</div>{% endif %}{% endmacro %}
+
+{% macro sample(v) %}{% if v.sample %}<span class="tag ok">Mẫu</span>{% endif %}{% endmacro %}
+
 {% macro state(v) %}<span class="tag{{ ' ok' if v.state == 'Đã lưu' else ' wait' if v.state == 'Đang chờ' else ' bad' if v.queue else '' }}">{{ v.state }}</span>{% endmacro %}
 
 {% macro recipe(v) %}{% if v.analysis %}<div class="recipe">{{ v.structure }}<div class="sub">{{ v.duration|seconds }} giây, khoảng {{ v.analysis.estimated_cuts }} lần cắt</div></div>{% else %}{{ state(v) }}{% endif %}{% endmacro %}

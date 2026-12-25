@@ -11,7 +11,7 @@ from tiktok_research.db import iso
 from tiktok_research.intake import enqueue
 from tiktok_research.market import load, ordered
 
-TRACK_LIMIT, TRACK_DAYS = 40, 30
+TRACK_LIMIT, TRACK_DAYS = 40, 45  # dài hơn 30 ngày để có đủ số đo đầu và cuối kỳ
 
 
 def quota(conn: sqlite3.Connection, settings: Settings, now: datetime) -> tuple[int, int]:
@@ -29,17 +29,19 @@ def quota(conn: sqlite3.Connection, settings: Settings, now: datetime) -> tuple[
 
 
 def pick(conn: sqlite3.Connection, settings: Settings, now: datetime) -> int:
-    """Lấy video tăng view nhanh nhất chưa được bóc; mỗi đối thủ tối đa 2 video một tuần."""
+    """Lấy video vượt trội nhất so với chính kênh đó; mỗi đối thủ tối đa 2 video một tuần."""
     cfg, week = settings.select, week_of(now)
     active = {r["username"] for r in conn.execute("SELECT username FROM channels WHERE active=1")}
     videos = [v for v in load(conn, hidden=True) if v["username"] in active]
     per_channel = Counter(v["username"] for v in videos if v["picked_week"] == week)
-    options = ordered([
+    # Kênh chưa đủ video để so thì đứng sau, xếp theo view tăng/ngày.
+    options = ordered(ordered([
         v for v in videos
         if not v["analysis"] and not v["queue"] and not v["picked_week"] and not v["slideshow"]
         and v["measured"] >= now - timedelta(days=7)
         and v["created"] >= now - timedelta(days=cfg.max_age_days)
-    ], "per_day")
+    ], "per_day"), "lift")
+    options.sort(key=lambda v: v["is_ad"])  # view mua không chứng minh kịch bản hay
     chosen = []
     for own, left in zip((False, True), quota(conn, settings, now)):
         for v in options:
@@ -53,7 +55,7 @@ def pick(conn: sqlite3.Connection, settings: Settings, now: datetime) -> int:
             per_channel[v["username"]] += 1
             left -= 1
     for v in chosen:
-        enqueue(conn, v["id"], v["url"], now)
+        enqueue(conn, v["id"], v["url"], now, "kenh")
     with conn:
         conn.executemany(
             "UPDATE videos SET picked_week=? WHERE id=?", [(week, v["id"]) for v in chosen]
@@ -62,7 +64,7 @@ def pick(conn: sqlite3.Connection, settings: Settings, now: datetime) -> int:
 
 
 def tracked(conn: sqlite3.Connection, now: datetime) -> list[dict]:
-    """Video đã nạp hoặc đã bóc, theo dõi 30 ngày kể từ lần đo đầu, chưa đo trong 12 giờ."""
+    """Video đã nạp hoặc đã bóc, theo dõi 45 ngày kể từ lần đo đầu, chưa đo trong 12 giờ."""
     return ordered([
         v for v in load(conn)
         if (v["analysis"] or v["rank"] or v["queue"])

@@ -91,3 +91,22 @@ def test_weekly_backup_runs_once_and_keeps_eight(tmp_path):
     assert not backup_weekly(path)
     names = {p.name for p in folder.glob("*.db")}
     assert len(names) == 8 and "research-20200102.db" not in names
+
+
+def test_upgrade_puts_old_videos_into_the_right_part(tmp_path):
+    path = tmp_path / "research.db"
+    conn = connect(path)
+    for sql in ("ALTER TABLE videos DROP COLUMN author_id", "ALTER TABLE videos DROP COLUMN author_name",
+                "ALTER TABLE videos DROP COLUMN has_shop", "ALTER TABLE videos DROP COLUMN part",
+                "ALTER TABLE queue DROP COLUMN part", "DROP TABLE samples", "PRAGMA user_version = 2",
+                "INSERT INTO channels(username, grp, product) VALUES('a','brand','')"):
+        conn.execute(sql)
+    for video_id, name in (("1", "a"), ("2", "la")):
+        conn.execute("INSERT INTO videos(id, username, url, created_at) VALUES(?,?,'u','x')", (video_id, name))
+        conn.execute("INSERT INTO queue(video_id, url, added_at) VALUES(?,'u','x')", (video_id,))
+    conn.commit()
+    conn.close()
+    conn = connect(path)
+    for table, key in (("videos", "id"), ("queue", "video_id")):
+        rows = conn.execute(f"SELECT {key}, part FROM {table} ORDER BY 1").fetchall()
+        assert [tuple(r) for r in rows] == [("1", "kenh"), ("2", "link")], table

@@ -480,5 +480,41 @@ Làm TikTok trước, dữ liệu có sẵn cột `platform`. Bật Douyin sau k
 ### Chia lại màn hình (25/12/2026)
 
 - Lý do: kênh đối thủ sửa được ở hai nơi, nút quét nằm trong Nạp và lưu trữ, Báo cáo có ba bảng gần giống Tra cứu, kịch bản đề xuất nằm cuối Báo cáo.
-- Năm tab: Báo cáo, Kho video, Kịch bản DHC, Lấy dữ liệu, Thiết lập. Mỗi form chỉ có ở một màn hình, có kiểm thử giữ quy tắc này. Địa chỉ trang cũ vẫn dùng được.
+- Năm tab: Báo cáo, Kho video, Kịch bản DHC, Lấy dữ liệu, Thiết lập. Mỗi form chỉ có ở một màn hình, có kiểm thử giữ quy tắc này.
 - Báo cáo: tổng quan trước, chi tiết theo `?xem=trending|top|doi-thu`. Chỉ so sánh kiểu hook khi có ít nhất hai kiểu, mỗi kiểu từ 3 video.
+
+### Đơn giản hóa Thiết lập và Lấy dữ liệu (25/12/2026)
+
+- Lý do: người dùng không thấy nút chạy và dừng, không phân biệt được tự động với thủ công, phải xóa dòng để ngừng quét, và trang kênh DHC lẫn cả đối thủ.
+- Lấy dữ liệu gộp bốn mục con thành một trang `/chay`. Nút Chạy và Dừng luôn hiện; chưa chạy được thì nút mờ và có lý do. Trang chỉ có một khối chính (trạng thái, Chạy, Dừng, 3 bước, công tắc tự động); thêm video, video chờ, đo lại view, lịch sử thu thành từng dòng, mỗi lúc mở một mục. Bỏ nút quét kênh riêng vì Chạy đã gồm việc này. Link dán vào mặc định là video lẻ, chỉ ghi hạng TOP khi người dùng chọn. Các trang `/nap`, `/nap/hang-cho`, `/nap/do-lai` đã bỏ.
+- Chỉ bóc kịch bản có chế độ tự động. Quét kênh và đo view chỉ có thủ công tới khi Pháp chế duyệt.
+- Đối thủ và kênh DHC dùng chung một bảng: Tên, Link, công tắc Quét (lưu ngay), Xóa. Link của kênh đã lưu không sửa được; đổi kênh thì xóa rồi thêm mới.
+- Đối thủ đã tắt quét vẫn hiện trong Báo cáo khi còn dữ liệu.
+
+### Ba phần lấy dữ liệu và hai bảng trong kho (25/12/2026)
+
+- Người dùng chốt: ba phần (kênh đối thủ, TOP ngành, link cung cấp), mỗi phần đi qua quét, video, bóc kịch bản, ghi vào kho. Mỗi tuần bóc 5 video đối thủ và 10 video TOP. Content pillar theo danh sách cố định, content angle do AI viết, lời nói chỉ tóm ý.
+- Cột `part` ở `queue` và `videos` ghi phần đã đưa video vào. Bấm Chạy ở phần nào chỉ bóc video của phần đó. Lượt tự động làm lần lượt từng phần.
+- Phần TOP gọi `/api/v1/tiktok/ads/get_top_contents_list` của TikHub: bảng tuần, `country_code=VN`, nhãn `11002` (Beauty & Care), xếp theo lượt xem. Bảng chốt vào chủ nhật giờ UTC; chưa có thì lùi tối đa 3 tuần. Sau đó đọc từng video trong TOP 20 để lưu số liệu, rồi chọn 10 video hạng cao chưa có trong kho. Khoảng 0,02 USD mỗi tuần, chưa gồm tải video và Gemini.
+- Tài liệu TikHub chỉ nêu tên `entityInfos` và `itemInfo.itemID`, nên app chỉ dùng hai trường này và đọc số liệu qua lệnh xem một video. **Chưa thử với khóa thật.**
+- `videos` thêm `author_id`, `author_name`, `has_shop`. Ngày quét là lần đo đầu tiên. Sản phẩm lấy từ kết quả AI; cờ giỏ hàng chỉ có khi nguồn là Apify, và Apify không trả tên sản phẩm trong giỏ.
+- `VideoAnalysis` thêm `content_pillar`, `content_angle`, prompt `v3`. Kịch bản cũ không tự bóc lại.
+- Link dán tay không còn ghi hạng TOP. Bước viết kịch bản đề xuất không còn chạy kèm trên web; bấm ở Kịch bản DHC. Lệnh `ttr weekly` giữ như cũ và chưa gồm TOP.
+
+### Kho dữ liệu theo cây nội dung (25/12/2026)
+
+- Người dùng chốt thứ tự content pillar, content angle, kiểu hook; kênh và sản phẩm là bộ lọc. "Gộp theo" cũ đã bỏ.
+- Angle tự do không gộp được, nên `VideoAnalysis` thêm `content_angle_group` theo danh sách cố định, prompt `v4`. Câu `content_angle` vẫn giữ.
+- Bấm một dòng thì mở tầng dưới và lọc luôn hai bảng Video, Kịch bản. Trạng thái nằm trên địa chỉ trang, không cần JavaScript.
+- Bốn số ở đầu trang và cây tính theo bộ lọc, không đổi khi chọn một nhánh. Nhóm dưới 3 video có thanh nhạt và ghi "ít video".
+- View trong 7 hoặc 30 ngày là view ở lần đo cuối của video trừ view ở đầu kỳ, kỳ tính lùi từ lần đo cuối đó. Video đăng trong kỳ thì lấy toàn bộ view. Không có số đúng ngày đầu kỳ thì chia đều giữa hai lần đo hai bên, nếu cách nhau tối đa 14 ngày. Lần đo cuối cũ từ 7 ngày trở lên thì ghi "Chưa đủ số đo". Báo cáo và Excel dùng chung cách tính này.
+- Trước đó, mốc đầu kỳ lấy lần đo gần nhất trước ngày đó dù cách bao lâu, và video lâu không đo bị ghi tăng 0.
+- Lịch thu thập: quét kênh và đo lại view mỗi tuần một lần, ngày cố định. Mỗi kênh quét 40 video lần đầu, sau đó 20, để kênh đăng dưới 20 video/tuần không bị sót. "Đo lại view" theo dõi mỗi video 45 ngày, 40 video mỗi lần, vì 30 ngày không đủ để có cả số đầu và cuối kỳ 30 ngày.
+- Bộ lọc "Ngày đăng" (`moi=1`) chỉ lấy video đăng trong khoảng đang xem, dùng được ngay sau lần quét đầu.
+
+### Chọn video vượt trội và Kịch bản mẫu (25/12/2026)
+
+- Mục đích cuối là tìm kịch bản tốt, nên video được chọn theo mức vượt trội so với chính kênh, thay cho view tăng/ngày vốn nghiêng về kênh lớn. Mức kênh là view trung vị của các video khác cùng kênh, đăng trong 90 ngày, không có cờ quảng cáo, từ 5 video trở lên.
+- Đây là thứ tự ưu tiên, không phải ngưỡng: tuần không có video vượt trội thì vẫn bóc đủ số video đã đặt.
+- Phần TOP giữ thứ hạng của TikTok, chỉ đẩy video có cờ quảng cáo xuống sau. Video TOP thường đến từ kênh chưa có đủ video để so.
+- Bảng mới `samples(video_id, note, marked_at)`. Mẫu mới cho phép viết lại kịch bản DHC; sửa lý do thì không.

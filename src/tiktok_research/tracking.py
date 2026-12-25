@@ -1,10 +1,11 @@
-"""Màn hình Theo dõi: category và danh sách đối thủ hai cột."""
+"""Màn hình Thiết lập: category, danh sách đối thủ và danh sách kênh DHC."""
 
 import re
 import sqlite3
+from collections.abc import Collection
 from urllib.parse import urlparse
 
-from tiktok_research.channels import mark_imported, parse_username
+from tiktok_research.channels import list_channels, mark_imported, parse_username
 from tiktok_research.validation import FormError
 
 
@@ -31,14 +32,15 @@ def save_categories(conn: sqlite3.Connection, chosen: set[int], new: str = "") -
             conn.execute("INSERT INTO categories(name) VALUES(?)", (name,))
 
 
-def competitors(conn: sqlite3.Connection) -> list[tuple[str, str]]:
-    return [
-        (r["name"] or f"@{r['username']}", f"https://www.tiktok.com/@{r['username']}")
-        for r in conn.execute(
-            "SELECT username, name FROM channels WHERE active=1 AND grp!='dhc'"
-            " AND platform='tiktok' ORDER BY COALESCE(NULLIF(name,''), username)"
-        )
+def channel_list(conn: sqlite3.Connection, own: bool = False) -> list[dict]:
+    """Danh sách đối thủ, hoặc kênh DHC khi own=True; gồm cả kênh đang tắt quét."""
+    rows = [
+        {**dict(r), "name": r["name"] or f"@{r['username']}",
+         "link": f"https://www.tiktok.com/@{r['username']}"}
+        for r in list_channels(conn)
+        if (r["grp"] == "dhc") == own and r["platform"] == "tiktok"
     ]
+    return sorted(rows, key=lambda r: r["name"].casefold())
 
 
 def _channel(link: str) -> str:
@@ -49,12 +51,16 @@ def _channel(link: str) -> str:
     return parse_username(link)
 
 
-def save_competitors(conn: sqlite3.Connection, rows: list[tuple[str, str]]) -> int:
-    """Lưu cả danh sách. Kênh không còn trong danh sách chỉ tạm dừng, dữ liệu cũ vẫn giữ."""
-    own = {r[0] for r in conn.execute("SELECT username FROM channels WHERE grp='dhc'")}
-    found: dict[str, str] = {}
+def save_list(
+    conn: sqlite3.Connection, rows: list[tuple[str, str, bool]], own: bool = False,
+    known: Collection[str] = (),
+) -> None:
+    """Lưu các dòng (tên, link, bật quét). known là kênh có trên màn hình lúc mở: kênh nào
+    không còn dòng thì ra khỏi danh sách, video của kênh vẫn giữ."""
+    other = {c["username"] for c in channel_list(conn, not own)}
+    found: dict[str, tuple[str, bool]] = {}
     errors: dict[str, str] = {}
-    for i, (name, link) in enumerate((n.strip(), v.strip()) for n, v in rows):
+    for i, (name, link, on) in enumerate((n.strip(), v.strip(), on) for n, v, on in rows):
         if not name and not link:
             continue
         if not name:
@@ -64,19 +70,22 @@ def save_competitors(conn: sqlite3.Connection, rows: list[tuple[str, str]]) -> i
         except ValueError as exc:
             errors[f"link-{i}"] = str(exc)
             continue
-        if username in own:
-            errors[f"link-{i}"] = "Kênh này đã khai báo là kênh DHC"
+        if username in other:
+            errors[f"link-{i}"] = f"Kênh này đang nằm trong danh sách {'đối thủ' if own else 'kênh DHC'}"
         elif username in found:
             errors[f"link-{i}"] = "Kênh này bị lặp"
-        found[username] = name
+        found[username] = (name, on)
     if errors:
         raise FormError(errors)
+    mine = {c["username"] for c in channel_list(conn, own)}
     with conn:
-        conn.execute("UPDATE channels SET active=0 WHERE grp!='dhc' AND platform='tiktok'")
         conn.executemany(
-            "INSERT INTO channels(username, grp, product, name) VALUES(?,'brand','',?)"
-            " ON CONFLICT(username) DO UPDATE SET name=excluded.name, active=1",
-            list(found.items()),
+            "DELETE FROM channels WHERE username=?",
+            [(u,) for u in mine.intersection(known) - found.keys()],
+        )
+        conn.executemany(
+            "INSERT INTO channels(username, grp, product, name, active) VALUES(?,?,'',?,?)"
+            " ON CONFLICT(username) DO UPDATE SET name=excluded.name, active=excluded.active",
+            [(u, "dhc" if own else "brand", name, int(on)) for u, (name, on) in found.items()],
         )
         mark_imported(conn)
-    return len(found)

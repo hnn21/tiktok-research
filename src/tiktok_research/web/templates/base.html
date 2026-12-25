@@ -25,13 +25,13 @@
   </dl>
 </header>
 <div class="page">
-<div id="job" class="job" data-running="{{ job.id if job else '' }}"{% if not job %} hidden{% endif %}>
-  <span id="job-text" role="status">{% if job %}{{ "Đang dừng" if job.stopping else "Đang chạy" }}: {{ job.label }}{% endif %}</span>
-  {% if active != "runs" %}<a href="/chay">Xem tiến độ</a>{% endif %}
-</div>
+{% if job and active != "runs" %}<div class="job" data-job="{{ job.id }}">
+  <span id="job-text" role="status">{{ job.line }}</span>
+  <a href="/chay">Xem hoặc dừng</a>
+</div>{% endif %}
 <main id="noi-dung">
   {% if here.subs|length > 1 %}
-  <nav class="tabs" aria-label="Mục trong {{ here.name }}">{% for key, href, label in here.subs %}<a href="{{ href }}"{% if key == active %} aria-current="page"{% endif %}>{{ label }}{% if key == "queue" and waiting_count %} <small>{{ waiting_count }}</small>{% endif %}</a>{% endfor %}</nav>
+  <nav class="tabs" aria-label="Mục trong {{ here.name }}">{% for key, href, label in here.subs %}<a href="{{ href }}"{% if key == active %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}</nav>
   {% endif %}
   {% if message %}<p class="notice" role="status">{{ message }}</p>{% endif %}
   {% block main %}{% endblock %}

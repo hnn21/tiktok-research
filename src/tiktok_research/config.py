@@ -18,6 +18,7 @@ class SourceSettings(BaseModel):
     video_actor: str
     search_actor: str = ""
     shop_actor: str = ""
+    top_actor: str = ""
     monthly_cap_usd: float = Field(gt=0)
     usd_per_result: float = Field(gt=0)
     usd_per_download: float = Field(gt=0)
@@ -52,6 +53,7 @@ class GeminiSettings(BaseModel):
 
 class SelectSettings(BaseModel):
     competitors_per_week: int
+    top_per_week: int
     max_per_channel: int
     dhc_first: int
     dhc_per_week: int

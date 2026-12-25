@@ -1,12 +1,13 @@
 """Đo mức khớp giữa AI và người chấm trên 10 video."""
 
 import csv
+import json
 import random
 import sqlite3
 from pathlib import Path
 from typing import get_args
 
-from tiktok_research.schema import CTA, Format, Hook, VideoAnalysis
+from tiktok_research.schema import CTA, Format, Hook
 
 FIELDS = {"hook_type": Hook, "format": Format, "cta": CTA}
 
@@ -45,12 +46,12 @@ def score_review(conn: sqlite3.Connection, path: Path) -> dict[str, float]:
         ).fetchone()
         if saved is None:
             raise ValueError(f"Không tìm thấy kết quả AI của {video_id}")
-        analysis = VideoAnalysis.model_validate_json(saved["result_json"])
+        analysis = json.loads(saved["result_json"])  # bản cũ có thể thiếu trường mới
         for name, kind in FIELDS.items():
             value = row[name].strip()
             if value not in get_args(kind):
                 raise ValueError(f"{video_id}: giá trị {name} không hợp lệ: {value!r}")
-            hits[name] += value == getattr(analysis, name)
+            hits[name] += value == analysis[name]
     result = {name: n / len(rows) for name, n in hits.items()}
     result["overall"] = sum(hits.values()) / (len(rows) * len(FIELDS))
     return result

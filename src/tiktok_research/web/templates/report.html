@@ -13,7 +13,7 @@
 {% if chosen and unsorted %}<p class="hint">{{ unsorted }} video chưa bóc kịch bản nên chưa biết category, không được tính ở đây.</p>{% endif %}
 
 {% if not view %}
-<section class="panel lead"><h2>Điểm chính</h2><ul class="points">{% for text, target in points %}<li><span>{{ text }}</span> <a href="{{ link('/tra-cuu', gop='hook', **here) if target == 'hook' else link('/', xem=target, **here) }}">Xem chi tiết<span class="sr"> về {{ {"trending": "video đang trending", "hook": "các kiểu hook", "doi-thu": "đối thủ"}[target] }}</span></a></li>{% endfor %}</ul></section>
+<section class="panel lead"><h2>Điểm chính</h2><ul class="points">{% for text, target in points %}<li><span>{{ text }}</span> <a href="{{ '#kieu-hook' if target == 'hook' else link('/', xem=target, **here) }}">Xem chi tiết<span class="sr"> về {{ {"trending": "video đang trending", "hook": "các kiểu hook", "doi-thu": "đối thủ"}[target] }}</span></a></li>{% endfor %}</ul></section>
 <dl class="facts tiles">
 <div><dt>Video thị trường</dt><dd>{{ total_now.videos|num }}</dd></div>
 <div><dt>Đang trending</dt><dd>{{ trending|length }}</dd></div>
@@ -22,9 +22,9 @@
 
 <div class="sec"><h2>{{ "Video đang trending nên xem trước" if trending else "Video thêm nhiều view nhất" }}</h2><a href="{{ link('/', xem='trending' if trending else 'top', **here) }}">Xem cả danh sách</a></div>
 <p class="sub">Bấm vào một dòng để xem cách dựng kịch bản</p>
-{% for v in watch %}{{ m.glance(v) }}{% else %}<p>Chưa có video với bộ lọc này. <a href="/nap">Dán link TOP ngành</a></p>{% endfor %}
+{% for v in watch %}{{ m.glance(v) }}{% else %}<p>Chưa có video với bộ lọc này. <a href="/chay">Mở Lấy dữ liệu</a></p>{% endfor %}
 
-<div class="two"><section><h2>Kiểu hook nào nhiều view</h2>
+<div class="two"><section><h2 id="kieu-hook">Kiểu hook nào nhiều view</h2>
 {% if hooks %}{% set peak = hooks|map(attribute="middle")|max %}<table class="bars"><thead><tr><th>Kiểu hook</th><th><span class="sr">Mức</span></th><th class="n">View điển hình</th></tr></thead><tbody>
 {% for h in hooks[:6] %}<tr><td><a href="{{ link('/tra-cuu', hook=h.name, **here) }}">{{ h.name }}</a><div class="sub">{{ h.videos }} video{{ ", còn ít" if h.videos < 3 }}</div></td><td class="barcell">{{ m.bar(h.middle, peak, h.videos < 3) }}</td><td class="n">{{ h.middle|num }}</td></tr>{% endfor %}</tbody></table>
 <p class="hint gap">View điển hình là mức giữa (trung vị) của các video cùng kiểu hook, nên một video viral không kéo lệch cả nhóm. Thanh nhạt: dưới 3 video, chưa nên kết luận.</p>
@@ -40,23 +40,23 @@
 {% else %}<p>Chưa có kịch bản đề xuất{{ " cho category này" if chosen }}.</p>{% endfor %}
 
 {% elif view == "trending" %}
-<div class="sec"><h2>Đang trending</h2><a href="{{ link('/tra-cuu', nhip='trending', xep='per_day', **here) }}">Lọc thêm trong Kho video</a></div>
+<div class="sec"><h2>Đang trending</h2><a href="{{ link('/tra-cuu', nhip='trending', xep='per_day', **here) }}">Lọc thêm trong Kho dữ liệu</a></div>
 <p class="sub">Video đã lưu, đạt từ 5.000 view/ngày, và là video mới hoặc đang tăng nhanh hơn lần đo trước</p>
 {% if trending %}<table class="cards"><thead><tr><th>Video</th><th class="n">View tăng/ngày</th><th>Nhịp</th><th>Hook</th><th>Cách dựng kịch bản</th></tr></thead><tbody>
 {% for v in trending[:30] %}<tr><td data-label="Video">{{ m.name(v) }}</td><td class="n" data-label="View tăng/ngày">{{ v.per_day|num }}</td><td data-label="Nhịp"><div>{{ m.pace(v.pace) }}<div class="sub">{% if v.previous is none %}Mới đo một lần{% else %}Lần đo trước {{ v.previous|num }}/ngày{% endif %}</div></div></td><td data-label="Hook">{{ v.hook or "–" }}</td><td data-label="Cách dựng">{{ m.recipe(v) }}</td></tr>{% endfor %}</tbody></table>
-{% else %}<p>Chưa có video phù hợp. Cần ít nhất hai lần đo view để biết video nào đang tăng. <a href="/nap/do-lai">Đo lại view</a></p>{% endif %}
+{% else %}<p>Chưa có video phù hợp. Cần ít nhất hai lần đo view để biết video nào đang tăng. <a href="/chay">Đo lại view</a></p>{% endif %}
 
 {% elif view == "top" %}
-<div class="sec"><h2>TOP video ngành</h2><a href="{{ link('/tra-cuu', nguon='TOP ngành', **here) }}">Lọc thêm trong Kho video</a></div>
+<div class="sec"><h2>TOP video ngành</h2><a href="{{ link('/tra-cuu', nguon='TOP ngành', **here) }}">Lọc thêm trong Kho dữ liệu</a></div>
 <p class="sub">Link TOP được nạp trong {{ k }} ngày, xếp theo view có thêm trong khoảng đang xem</p>
 {% if top %}<table class="cards"><thead><tr><th>Hạng đã nạp</th><th>Video</th><th class="n">View trong khoảng</th><th class="n">Tổng view</th><th>Hook</th><th>Cách dựng kịch bản</th></tr></thead><tbody>
 {% for v in top[:30] %}<tr><td data-label="Hạng đã nạp"><div>{{ v.rank }}<div class="sub">TOP {{ v.rank_period }} ngày</div></div></td><td data-label="Video">{{ m.name(v) }}</td><td class="n" data-label="View trong khoảng">{{ m.gain(v.gain) }}</td><td class="n" data-label="Tổng view">{{ v.views|num }}</td><td data-label="Hook">{{ v.hook or "–" }}</td><td data-label="Cách dựng">{{ m.recipe(v) }}</td></tr>{% endfor %}</tbody></table>
-{% else %}<p>Chưa có link TOP nào trong khoảng này. <a href="/nap">Dán link TOP ngành</a></p>{% endif %}
+{% else %}<p>Chưa có bảng TOP nào trong khoảng này. <a href="/chay#phan-top">Lấy bảng TOP</a></p>{% endif %}
 
 {% else %}
-<div class="sec"><h2>So sánh đối thủ</h2><a href="{{ link('/tra-cuu', nguon='Đối thủ', **here) }}">Lọc thêm trong Kho video</a></div>
+<div class="sec"><h2>So sánh đối thủ</h2><a href="{{ link('/tra-cuu', nguon='Đối thủ', **here) }}">Lọc thêm trong Kho dữ liệu</a></div>
 {% if rivals %}<table class="cards"><thead><tr><th>Kênh</th><th class="n">Video mới đăng</th><th class="n">View trong khoảng</th><th class="n">Tương tác</th><th class="n">Lưu, chia sẻ</th><th>Hook hay dùng</th><th>Video tốt nhất</th></tr></thead><tbody>
-{% for r in rivals %}<tr><td data-label="Kênh"><div><a href="{{ link('/tra-cuu', kenh=r.channel, **here) }}">{{ r.channel }}</a>{% if r.ads %}<div class="sub">{{ r.ads }}/{{ r.videos }} video có cờ quảng cáo</div>{% endif %}</div></td>
+{% for r in rivals %}<tr><td data-label="Kênh"><div><a href="{{ link('/tra-cuu', kenh=r.channel, **here) }}">{{ r.channel }}</a>{% if r.ads %}<div class="sub">{{ r.ads }}/{{ r.videos }} video có cờ quảng cáo</div>{% endif %}{% if not r.active %}<div class="sub">Đang tắt quét</div>{% endif %}</div></td>
 {% if r.videos %}<td class="n" data-label="Video mới đăng">{{ r.fresh }}</td><td class="n" data-label="View trong khoảng"><div>{{ m.gain(r.gain) }}{% if r.unknown and r.gain is not none %}<div class="sub">{{ r.unknown }} video chưa đủ số đo</div>{% endif %}</div></td><td class="n" data-label="Tương tác">{{ r.engagement|pct }}</td><td class="n" data-label="Lưu, chia sẻ">{{ r.saves|pct }}</td><td data-label="Hook hay dùng">{{ r.hook or "Chưa bóc kịch bản" }}</td><td data-label="Video tốt nhất"><div>{{ m.name(r.best, false) }}{% if r.best.gain is not none %}<div class="sub">{{ r.best.gain|num }} view trong khoảng</div>{% endif %}</div></td>
 {% else %}<td colspan="6" data-label="Trạng thái">{{ "Chưa có video cho bộ lọc này" if r.scanned else "Chưa quét lần nào" }}</td>{% endif %}</tr>{% endfor %}</tbody></table>
 <p class="hint gap">Tương tác là lượt thích và bình luận chia cho view, lấy trung vị các video của kênh. Video có cờ quảng cáo vẫn được tính.</p>

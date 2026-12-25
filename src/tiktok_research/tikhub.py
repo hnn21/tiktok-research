@@ -21,9 +21,16 @@ def play_links(aweme: dict) -> list[str]:
     return (video.get("play_addr_h264") or video.get("play_addr") or {}).get("url_list") or []
 
 
+def top_ids(data: dict) -> list[str]:
+    """Mã video trong bảng TOP, theo thứ hạng. TikHub có thể bọc kết quả thêm một lớp data."""
+    rows = data.get("entityInfos") or (data.get("data") or {}).get("entityInfos") or []
+    return [str(info["itemID"]) for row in rows if (info := row.get("itemInfo") or {}).get("itemID")]
+
+
 def to_item(aweme: dict) -> dict:
     """Đổi một video từ kiểu của app TikTok sang kiểu mà collect.store đang đọc."""
-    name = (aweme.get("author") or {}).get("unique_id")
+    author = aweme.get("author") or {}
+    name = author.get("unique_id")
     video_id, created = str(aweme.get("aweme_id") or ""), aweme.get("create_time")
     stats, video = aweme.get("statistics") or {}, aweme.get("video") or {}
     commerce = aweme.get("commerce_info") or {}
@@ -32,7 +39,8 @@ def to_item(aweme: dict) -> dict:
         "webVideoUrl": f"https://www.tiktok.com/@{name}/video/{video_id}" if name else None,
         "createTimeISO":
             datetime.fromtimestamp(created, timezone.utc).isoformat() if created else None,
-        "authorMeta": {"name": name} if name else None,
+        "authorMeta": {"name": name, "id": author.get("uid"), "nickName": author.get("nickname")}
+                      if name else None,
         "text": aweme.get("desc"),
         "hashtags": [{"name": t.get("hashtag_name")} for t in aweme.get("text_extra") or []
                      if t.get("hashtag_name")],
@@ -72,6 +80,11 @@ class TikHubGateway:
                     found, whole = self._channel(actor, name, run_input["resultsPerPage"])
                     items += found
                     complete = complete and whole
+            elif "rankings" in run_input:
+                for body in run_input["rankings"]:  # Tuần mới nhất chưa có bảng thì lùi một tuần.
+                    items = [{"id": i} for i in top_ids(self._get(actor, {}, body) or {})]
+                    if items:
+                        break
             else:
                 for url in run_input["postURLs"]:
                     video_id = url.split("?")[0].rstrip("/").rsplit("/", 1)[-1]
@@ -103,7 +116,7 @@ class TikHubGateway:
                 break
         return items[:limit], True
 
-    def _get(self, path: str, params: dict) -> dict | None:
+    def _get(self, path: str, params: dict, body: dict | None = None) -> dict | None:
         """None nghĩa là TikHub đang lỗi, không phải là video không tồn tại."""
         for attempt in range(TRIES):
             if self._paid >= self._limit:
@@ -111,8 +124,9 @@ class TikHubGateway:
             if attempt:
                 self._sleep(2 * attempt)
             try:
-                response = self._client.get(
-                    HOST + path, params=params, headers={"Authorization": f"Bearer {self._token}"}
+                response = self._client.request(
+                    "POST" if body else "GET", HOST + path, params=params, json=body,
+                    headers={"Authorization": f"Bearer {self._token}"},
                 )
                 if response.status_code == 200:
                     self._paid += 1

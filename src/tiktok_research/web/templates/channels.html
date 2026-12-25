@@ -1,26 +1,24 @@
 {% extends "base.html" %}
 {% import "macros.html" as m %}
-{% block title %}Kênh DHC và cách quét{% endblock %}
+{% block title %}{{ "Kênh DHC" if own else "Đối thủ" }}{% endblock %}
 {% block main %}
-<h1>Kênh DHC và cách quét</h1>
-<p class="muted">Kênh DHC khai báo riêng để không bị tính là đối thủ. Thêm hoặc ngừng quét đối thủ ở <a href="/theo-doi">mục Đối thủ</a>.</p>
-<p>{{ active_count }} kênh đang theo dõi, phí quét khoảng {{ monthly|usd }} mỗi tháng.</p>
-{% if active_count > 15 %}<p class="warn">Bạn đang theo dõi hơn 15 kênh. App có thể chạm trần chi phí trước cuối tháng.</p>{% endif %}
-<details class="panel"{% if errors %} open{% endif %}><summary>Thêm kênh DHC</summary>
-<form method="post" action="/kenh" class="grid" novalidate><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="group" value="dhc">
-{{ m.text("Tên hoặc link kênh", "username", values, errors, "Ví dụ @ten_kenh") }}
-{{ m.channel_fields(values, errors, products, default_limit) }}
-<div class="wide"><button class="primary">Lưu kênh</button></div></form></details>
-{% if rows %}<h2>Mọi kênh đang có</h2>
-<table class="cards"><thead><tr><th>Kênh</th><th>Nhóm</th><th>Sản phẩm</th><th>Video mỗi lần</th><th>Lần quét gần nhất</th><th>Trạng thái</th><th><span class="sr">Thao tác</span></th></tr></thead><tbody>
-{% for r in rows %}<tr{% if not r.active %} class="paused"{% endif %}>
-<td data-label="Kênh"><a href="https://www.tiktok.com/@{{ r.username }}" target="_blank" rel="noreferrer">@{{ r.username }}</a>{% if r.name %}<div class="sub">{{ r.name }}</div>{% endif %}</td>
-<td data-label="Nhóm">{{ groups[r.grp] }}</td><td data-label="Sản phẩm">{{ r.product or "–" }}</td>
-<td data-label="Video mỗi lần">{{ r.per_scan or default_limit }}</td>
-<td data-label="Lần quét gần nhất">{% if r.scanned_at %}{{ r.scanned_at|moment }}{% if r.ok %}, {{ r["items"] }} video{% else %}<span class="error">{{ r.error }}</span>{% endif %}{% if r.gap %}<span class="error">Có thể đã sót video, hãy tăng số video mỗi lần</span>{% endif %}{% else %}Chưa quét{% endif %}</td>
-<td data-label="Trạng thái">{{ "Đang theo dõi" if r.active else "Tạm dừng" }}</td>
-<td class="row-actions"><a href="/kenh/{{ r.username }}" aria-label="Sửa @{{ r.username }}">Sửa</a>
-{% if r.grp == "dhc" or not r.active %}<form method="post" action="/kenh/{{ r.username }}/trang-thai"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="active" value="{{ 0 if r.active else 1 }}"><button class="link" aria-label="{{ 'Tạm dừng' if r.active else 'Theo dõi lại' }} @{{ r.username }}">{{ "Tạm dừng" if r.active else "Theo dõi lại" }}</button></form>{% endif %}</td>
-</tr>{% endfor %}</tbody></table>
-{% endif %}
+<h1>{{ "Danh sách kênh DHC" if own else "Danh sách đối thủ trên TikTok" }}</h1>
+<p class="muted">{{ "Kênh của DHC, để so với đối thủ." if own else "Kênh app sẽ quét để xem đối thủ đang làm gì." }} Gạt công tắc để bật hoặc tắt quét, app lưu ngay.</p>
+{% if not own %}<div class="seg" role="group" aria-label="Nền tảng"><span class="button" aria-current="true">TikTok</span><button type="button" disabled>Douyin <small>chưa mở, chờ thử một kênh thật</small></button></div>{% endif %}
+{% if crowded %}<p class="warn">Đang bật {{ active_count }} kênh, quét khoảng {{ monthly|usd }} mỗi tháng. App có thể chạm trần chi phí trước cuối tháng.</p>{% endif %}
+{% if errors %}<p class="warn" role="alert">Chưa lưu. Có {{ errors|length }} ô cần sửa.</p>{% endif %}
+<p id="loi-cong-tac" class="warn" role="alert" hidden>Chưa đổi được công tắc. Hãy tải lại trang rồi thử lại.</p>
+<form method="post" action="{{ action }}" autocomplete="off" novalidate><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="known" value="{{ saved.values()|map(attribute="username")|join(",") }}">
+<table class="edit"><thead><tr><th>Tên</th><th>Link kênh</th><th>Quét</th><th><span class="sr">Thao tác</span></th></tr></thead><tbody id="bang-kenh">
+{% for name, url, on in rows %}{% set i = loop.index0 %}{% set c = saved.get(url) %}
+<tr{% if c %} data-username="{{ c.username }}"{% endif %}>
+<td><input value="{{ name }}" aria-label="Tên dòng {{ i + 1 }}" placeholder="{{ "Tên kênh" if own else "Tên đối thủ" }}" {{ m.attrs(errors, "name-" ~ i) }}>{{ m.error(errors, "name-" ~ i) }}</td>
+<td>{% if c %}<input type="hidden" name="link-{{ i }}" value="{{ url }}"><a href="{{ url }}" target="_blank" rel="noreferrer">@{{ c.username }}</a><div class="sub">{% if c.scanned_at %}Quét lần cuối {{ c.scanned_at|moment }}{% if not c.ok %}<span class="error">{{ c.error }}</span>{% elif c.gap %}. <a href="/kenh/{{ c.username }}">Có thể sót video, tăng số video mỗi lần quét</a>{% endif %}{% else %}Chưa quét lần nào{% endif %}</div>{{ m.error(errors, "link-" ~ i) }}
+{% else %}<input value="{{ url }}" aria-label="Link dòng {{ i + 1 }}" placeholder="https://www.tiktok.com/@ten_kenh" {{ m.attrs(errors, "link-" ~ i) }}>{{ m.error(errors, "link-" ~ i) }}{% endif %}</td>
+<td><input type="checkbox" role="switch" class="toggle" name="on-{{ i }}" value="1" aria-label="Quét kênh dòng {{ i + 1 }}"{% if on %} checked{% endif %}></td>
+<td><button type="button" class="link" data-remove aria-label="Xóa dòng {{ i + 1 }}">Xóa</button></td></tr>{% endfor %}</tbody></table>
+<div class="actions gap"><button type="button" id="them-dong">Thêm dòng</button><button class="primary">Lưu danh sách</button></div></form>
+<ul class="hint gap"><li>Tắt quét: kênh vẫn nằm trong danh sách, dữ liệu cũ giữ nguyên, bật lại lúc nào cũng được.</li>
+<li>Xóa: bỏ hẳn kênh nhập nhầm khỏi danh sách sau khi bấm Lưu danh sách. Kịch bản đã bóc vẫn còn trong Kho dữ liệu.</li>
+<li>Nhập nhiều kênh: copy hai cột Tên và Link từ Excel rồi dán vào ô Tên còn trống.</li></ul>
 {% endblock %}

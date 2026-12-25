@@ -24,12 +24,20 @@ from tiktok_research.pick import forget_unused, measure, pick, quota
 from tiktok_research.process import ai_room, postpone, process, purge
 from tiktok_research.sources import with_source
 from tiktok_research.tikhub import TikHubGateway
+from tiktok_research.top import SIZE, find_top, is_due, read_top
 
 STEPS = {
     "collect": "Quét kênh", "pick": "Chọn video", "process": "Tải và bóc kịch bản",
     "ideas": "Viết kịch bản đề xuất",
 }
-LABELS = STEPS | {"measure": "Đo lại view"}
+LABELS = STEPS | {
+    "top": "Lấy bảng TOP ngành", "top_pick": "Đọc và chọn video TOP", "measure": "Đo lại view",
+}
+# Ba phần của Lấy dữ liệu. Mỗi phần chỉ bóc video do chính phần đó đưa vào.
+PARTS = {
+    "kenh": ("collect", "pick", "process"), "top": ("top", "top_pick", "process"),
+    "link": ("process",),
+}
 KEYS = ("APIFY_TOKEN", "TIKHUB_API_KEY", "GEMINI_API_KEY")
 
 
@@ -43,10 +51,13 @@ def secrets_from(root: Path) -> dict[str, str]:
     return {k: (saved.get(k) or os.environ.get(k) or "").strip() for k in KEYS}
 
 
-def missing_keys(root: Path, settings: Settings) -> list[str]:
-    """Khóa còn thiếu cho nguồn dữ liệu đang chọn và Gemini."""
+def missing_keys(root: Path, settings: Settings, part: str = "") -> list[str]:
+    """Khóa còn thiếu cho nguồn dữ liệu đang chọn và Gemini; phần TOP luôn cần thêm TikHub."""
     saved = secrets_from(root)
-    return [k for k in (settings.data.key, "GEMINI_API_KEY") if not saved[k]]
+    needed = [settings.data.key, "GEMINI_API_KEY"]
+    if part == "top":
+        needed.append(settings.tikhub.key)
+    return [k for k in dict.fromkeys(needed) if not saved[k]]
 
 
 def prepare(root: Path, conn: sqlite3.Connection) -> list[str]:
@@ -82,17 +93,27 @@ class Estimate:
 
 
 def estimate(
-    conn: sqlite3.Connection, settings: Settings, week: str, now: datetime
+    conn: sqlite3.Connection, settings: Settings, week: str, now: datetime, part: str = "kenh"
 ) -> Estimate:
+    """Chi phí tối đa nếu bấm Chạy ở một phần."""
     a, g = settings.data, settings.gemini
-    plan = scan_plan(conn, settings, active_channels(conn), week)
-    results = sum(limit * len(names) for limit, names in plan.items())
-    waiting = conn.execute("SELECT COUNT(*) FROM queue WHERE status='waiting'").fetchone()[0]
-    videos = min(waiting + sum(quota(conn, settings, now)), ai_room(conn, settings, now))
+    plan: dict[int, list[str]] = {}
+    scan, more = 0.0, 0
+    if part == "kenh":
+        plan = scan_plan(conn, settings, active_channels(conn), week)
+        scan = sum(limit * len(names) for limit, names in plan.items()) * a.usd_per_result
+        more = sum(quota(conn, settings, now))
+    elif part == "top" and is_due(conn, now):
+        t = settings.tikhub
+        scan = SIZE * (t.usd_per_result + t.usd_per_lookup)
+        more = settings.select.top_per_week
+    waiting = conn.execute(
+        "SELECT COUNT(*) FROM queue WHERE status='waiting' AND part=?", (part,)).fetchone()[0]
+    videos = min(waiting + more, ai_room(conn, settings, now))
     return Estimate(
         channels=sum(len(n) for n in plan.values()), videos=videos,
-        data=results * a.usd_per_result + videos * a.usd_per_download,
-        gemini=videos * g.video_cost() + ideas.cost(settings),
+        data=scan + videos * a.usd_per_download,
+        gemini=videos * g.video_cost(),
         data_left=max(0.0, a.monthly_cap_usd - spent(conn, settings.source, now)),
         gemini_left=max(0.0, g.monthly_cap_usd - spent(conn, "gemini", now)),
     )
@@ -108,6 +129,7 @@ class App:
         self.videos_dir = root / "data/videos"
         self.notes: list[str] = []
         self.job_id: int | None = None
+        self.part: str | None = None  # None: bóc video của cả ba phần
 
     @cached_property
     def conn(self) -> sqlite3.Connection:
@@ -130,6 +152,13 @@ class App:
         if self.settings.source == "tikhub":
             return TikHubGateway(self._secret(data.key), data.usd_per_lookup)
         return ApifyGateway(self._secret(data.key))
+
+    @cached_property
+    def tikhub(self):
+        """Cổng TikHub cho bảng TOP, kể cả khi nguồn đang chọn là Apify."""
+        _ = self.conn
+        data = self.settings.tikhub
+        return TikHubGateway(self._secret(data.key), data.usd_per_lookup)
 
     @cached_property
     def gemini(self):
@@ -157,6 +186,8 @@ class App:
     ) -> None:
         """Chạy các bước dưới khóa chung; lượt thứ hai bị từ chối trước khi tốn phí."""
         self.job_id = job_id or jobs.start(self.conn, self.week, source)
+        part = source.removeprefix("auto-")
+        self.part = part if part in PARTS else None
         try:
             with jobs.Heartbeat(database_path(self.root), self.job_id):
                 for step in steps:
@@ -196,17 +227,25 @@ class App:
     def pick(self) -> None:
         print(f"Đã chọn thêm {pick(self.conn, self.settings, self.now)} video")
 
+    def top(self) -> None:
+        if is_due(self.conn, self.now):
+            print(f"Bảng TOP có {find_top(self.conn, self.tikhub, self.settings, self.now)} video")
+
+    def top_pick(self) -> None:
+        if is_due(self.conn, self.now):
+            print(f"Đã chọn {read_top(self.conn, self.tikhub, self.settings, self.now)} video TOP")
+
     def process(self) -> None:
         # Tải và bóc xong video nào lưu video đó, nên dừng giữa chừng không mất phần đã trả tiền.
         result = process(
             self.conn, self.source, self.gemini, self.settings, self.terms, self.videos_dir,
-            self.now, self._progress("process"),
+            self.now, self._progress("process"), self.part,
         )
         print(f"Bóc kịch bản: {result}")
         if result["waiting"]:
             self.notes.append(f"{result['waiting']} video sẽ tự thử lại sau 30 phút.")
         if result["stuck"]:
-            self.notes.append(f"{result['stuck']} video cần xem lại ở Lấy dữ liệu, mục Hàng chờ.")
+            self.notes.append(f"{result['stuck']} video cần xem lại ở Lấy dữ liệu, mục Video đang chờ.")
 
     def ideas(self) -> None:
         try:

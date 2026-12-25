@@ -105,6 +105,20 @@ MIGRATIONS = [
           ('Sữa rửa mặt',0,''), ('Chống nắng',0,''),
           ('Thực phẩm chức năng',0,'Chờ Pháp chế, quy định quảng cáo khác mỹ phẩm')""",
     ],
+    [
+        "ALTER TABLE videos ADD COLUMN author_id TEXT",
+        "ALTER TABLE videos ADD COLUMN author_name TEXT",
+        "ALTER TABLE videos ADD COLUMN has_shop INTEGER",
+        # Phần đã đưa video vào: kenh, top hoặc link.
+        "ALTER TABLE videos ADD COLUMN part TEXT NOT NULL DEFAULT 'link'",
+        "ALTER TABLE queue ADD COLUMN part TEXT NOT NULL DEFAULT 'link'",
+        "UPDATE videos SET part='kenh' WHERE username IN (SELECT username FROM channels)",
+        "UPDATE queue SET part='kenh' WHERE video_id IN (SELECT id FROM videos WHERE part='kenh')",
+    ],
+    [
+        "CREATE TABLE samples(video_id TEXT PRIMARY KEY REFERENCES videos(id),"
+        " note TEXT NOT NULL, marked_at TEXT NOT NULL)",
+    ],
 ]
 KEEP_BACKUPS = 8
 

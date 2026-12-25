@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% import "video_macros.html" as m %}
+{% block title %}Kịch bản mẫu{% endblock %}
+{% block main %}
+<h1>Kịch bản mẫu</h1><p class="muted">Những kịch bản bạn đánh dấu là đáng học. Khi viết kịch bản cho DHC, AI học từ danh sách này trước.</p>
+{% if videos %}<table class="cards scripts"><thead><tr><th>Video</th><th>Vì sao đáng học</th><th>Nội dung</th><th>Kịch bản</th></tr></thead><tbody>
+{% for v in videos %}<tr><td data-label="Video"><div>{{ m.name(v) }}{{ m.lift(v) }}</div></td><td data-label="Lý do"><div>{{ v.sample.note or "Chưa ghi" }}{% if why_not(v) %}<div class="sub">AI không học từ mẫu này: {{ why_not(v) }}</div>{% endif %}</div></td><td data-label="Nội dung"><div>{{ [v.pillar, v.angle_group, v.hook]|select|join(" › ") }}</div></td><td data-label="Kịch bản"><details><summary>{{ v.structure }}</summary><ol>{% for line in script_text(v.analysis.scenes).splitlines() %}<li>{{ line }}</li>{% endfor %}</ol></details></td></tr>{% endfor %}</tbody></table>
+<p class="hint gap">Muốn sửa lý do hoặc bỏ khỏi danh sách, bấm vào tên video.</p>
+{% else %}<p>Chưa có kịch bản mẫu. Vào <a href="{{ link("/tra-cuu", bang="kich-ban") }}">bảng Kịch bản trong Kho dữ liệu</a>, mở một video rồi bấm “Lưu làm kịch bản mẫu”.</p>{% endif %}
+{% endblock %}

@@ -16,7 +16,7 @@ from tiktok_research import jobs, pipeline
 from tiktok_research.budget import spent
 from tiktok_research.db import connect
 from tiktok_research.formats import FILTERS
-from tiktok_research.pipeline import LABELS, STEPS, database_path
+from tiktok_research.pipeline import LABELS, database_path
 from tiktok_research.sources import SOURCES
 
 HOSTS = {"127.0.0.1", "localhost"}
@@ -24,39 +24,36 @@ HOSTS = {"127.0.0.1", "localhost"}
 NAV = [
     ("Xem thị trường", [
         ("Báo cáo", "Xu hướng và đối thủ", [("report", "/", "")]),
-        ("Kho video", "Tìm, lọc, xem từng video", [("search", "/tra-cuu", "")]),
+        ("Kho dữ liệu", "Bảng video và bảng kịch bản", [("search", "/tra-cuu", "")]),
     ]),
     ("Sản xuất", [
-        ("Kịch bản DHC", "Đề xuất và kết quả quay thử", [
+        ("Kịch bản DHC", "Đề xuất, mẫu và quay thử", [
             ("scripts", "/kich-ban", "Kịch bản đề xuất"),
+            ("samples", "/kich-ban-mau", "Kịch bản mẫu"),
             ("experiments", "/thu-nghiem", "Quay thử"),
         ]),
     ]),
     ("Vận hành", [
-        ("Lấy dữ liệu", "Quét kênh, dán link, đo view", [
-            ("runs", "/chay", "Quét kênh"), ("intake", "/nap", "Dán link TOP ngành"),
-            ("measure", "/nap/do-lai", "Đo lại view"), ("queue", "/nap/hang-cho", "Hàng chờ"),
-        ]),
-        ("Thiết lập", "Đối thủ, category, nguồn", [
-            ("tracking", "/theo-doi", "Đối thủ"),
-            ("channels", "/kenh", "Kênh DHC và cách quét"),
+        ("Lấy dữ liệu", "Đối thủ, TOP ngành, link", [("runs", "/chay", "")]),
+        ("Thiết lập", "Đối thủ, kênh DHC, category", [
+            ("tracking", "/theo-doi", "Đối thủ"), ("channels", "/kenh", "Kênh DHC"),
             ("categories", "/theo-doi/category", "Category"),
-            ("source", "/theo-doi/nguon", "Nguồn và lưu trữ"),
+            ("source", "/theo-doi/nguon", "Nguồn dữ liệu"),
         ]),
     ]),
 ]
 MESSAGES = {
-    "kenh-them": "Đã thêm kênh", "kenh-luu": "Đã lưu kênh", "kenh-dung": "Đã tạm dừng kênh",
-    "kenh-mo": "Đã theo dõi lại kênh", "chay-ban": "Đang có một lượt quét khác",
+    "kenh-luu": "Đã lưu danh sách kênh", "chay-ban": "Đang có một lượt quét khác",
     "chay-dung": "Sẽ dừng khi xong phần đang làm", "tn-luu": "Đã lưu thử nghiệm",
     "tn-xoa": "Đã xóa thử nghiệm", "tn-them": "Đã thêm kịch bản vào Quay thử",
     "nguon-luu": "Đã đổi nguồn dữ liệu. Lần quét tới sẽ dùng nguồn này",
     "nguon-khoa": "Chưa đổi. Nguồn này chưa có khóa trong file .env",
-    "dt-luu": "Đã lưu danh sách đối thủ", "cat-luu": "Đã lưu category",
-    "nap-luu": "Đã lưu. Video mới nằm trong hàng chờ, app tự bóc lần lượt",
-    "nap-lai": "Đã đưa video vào hàng chờ", "nap-file": "Đã nhận file, video vào lại hàng chờ",
-    "nap-bat": "Đã bật tự động bóc kịch bản", "nap-tat": "Đã tắt tự động bóc kịch bản",
-    "thieu-khoa": "Thiếu khóa dịch vụ. Xem hướng dẫn ở Lấy dữ liệu, mục Quét kênh",
+    "mau-luu": "Đã lưu vào Kịch bản mẫu", "mau-bo": "Đã bỏ video khỏi Kịch bản mẫu",
+    "cat-luu": "Đã lưu category",
+    "nap-luu": "Đã thêm video",
+    "nap-lai": "Đã đưa video vào danh sách chờ", "nap-file": "Đã nhận file, video vào lại danh sách chờ",
+    "nap-bat": "Đã bật tự động bóc video mới", "nap-tat": "Đã tắt tự động. App chỉ chạy khi bạn bấm Chạy",
+    "thieu-khoa": "Thiếu khóa dịch vụ. Xem hướng dẫn ở Lấy dữ liệu",
 }
 
 env = Environment(
@@ -72,7 +69,7 @@ def link(path: str, **params) -> str:
     return path + (f"?{query}" if query else "")
 
 
-env.globals.update(steps=STEPS, link=link, zip=zip)
+env.globals.update(link=link, zip=zip)
 
 
 def get_conn(request: Request) -> Iterator[sqlite3.Connection]:
@@ -115,10 +112,11 @@ def job_state(conn: sqlite3.Connection) -> dict | None:
     label = LABELS.get(row["step"], "Đang chuẩn bị")
     if row["total"]:
         label += f" {row['done']}/{row['total']}"
-    return {
-        "id": row["id"], "step": row["step"], "label": label,
-        "stopping": bool(row["stop_requested"]),
-    }
+    stopping = bool(row["stop_requested"])
+    auto = row["source"].startswith("auto")
+    verb = "Đang dừng" if stopping else "App đang tự chạy" if auto else "Đang chạy"
+    return {"id": row["id"], "step": row["step"], "part": row["source"].removeprefix("auto-"),
+            "line": f"{verb}: {label}", "stopping": stopping}
 
 
 def page(
@@ -129,7 +127,6 @@ def page(
     settings = request.app.state.settings
     context = {
         "active": active, "nav": NAV,
-        "waiting_count": conn.execute("SELECT COUNT(*) FROM queue").fetchone()[0],
         "csrf": csrf_token(conn), "job": job_state(conn),
         "message": MESSAGES.get(request.query_params.get("tb", ""), ""),
         "source": settings.data.label,
@@ -147,8 +144,8 @@ def go(path: str, message: str = "", anchor: str = "") -> RedirectResponse:
     return RedirectResponse(url + (f"#{anchor}" if anchor else ""), 303)
 
 
-def missing_keys(request: Request) -> list[str]:
-    return pipeline.missing_keys(root_of(request), request.app.state.settings)
+def missing_keys(request: Request, part: str = "") -> list[str]:
+    return pipeline.missing_keys(root_of(request), request.app.state.settings, part)
 
 
 def root_of(request: Request) -> Path:

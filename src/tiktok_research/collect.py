@@ -45,14 +45,19 @@ def store(conn: sqlite3.Connection, username: str, item: dict, scanned_at: str) 
     created = datetime.fromisoformat(item["createTimeISO"].replace("Z", "+00:00"))
     conn.execute(
         "INSERT INTO videos(id, username, url, caption, hashtags, created_at, duration, music,"
-        " is_ad, is_pinned, is_slideshow) VALUES(?,?,?,?,?,?,?,?,?,?,?)"
-        " ON CONFLICT(id) DO UPDATE SET"
+        " is_ad, is_pinned, is_slideshow, author_id, author_name, has_shop)"
+        " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET"
+        " author_id=COALESCE(excluded.author_id, author_id),"
+        " author_name=COALESCE(excluded.author_name, author_name),"
+        " has_shop=COALESCE(excluded.has_shop, has_shop),"
         " caption=excluded.caption, is_ad=COALESCE(excluded.is_ad, is_ad), is_pinned=excluded.is_pinned",
         (
             str(item["id"]), username, item["webVideoUrl"], item.get("text"),
             json.dumps(tags, ensure_ascii=False), iso(created), meta.get("duration"),
             (item.get("musicMeta") or {}).get("musicName"), flag(item.get("isAd")),
             flag(item.get("isPinned")), flag(item.get("isSlideshow")),
+            item["authorMeta"].get("id"), item["authorMeta"].get("nickName"),
+            flag(item.get("hasTikTokShopProduct")),
         ),
     )
     conn.execute(

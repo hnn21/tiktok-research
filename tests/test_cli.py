@@ -13,8 +13,8 @@ def make_app(tmp_path, gemini=None):
         "username,group,product,limit\na,brand,tay_trang,\nown,dhc,tay_trang,\n",
         encoding="utf-8",
     )
-    videos = [item("1", views=90_000, text='=HYPERLINK("x")<script>', isAd=True)]
-    videos += [item(str(i), views=100 * i, days=4 + i / 10) for i in range(2, 8)]
+    videos = [item("1", views=90_000, text='=HYPERLINK("x")<script>')]
+    videos += [item(str(i), views=100 * i, days=4 + i / 10, isAd=i == 4) for i in range(2, 8)]
     videos += [item("51", "own", views=77)]
     app = App(tmp_path, NOW)
     app.source = FakeApify(videos, details={"1": videos[0]})
@@ -30,7 +30,7 @@ def test_weekly_goes_from_channels_to_shooting_scripts(tmp_path):
     app = make_app(tmp_path)
     app.weekly()
     done = {r[0] for r in app.conn.execute("SELECT video_id FROM analyses")}
-    assert done == {"1", "7", "51"}  # 2 video đối thủ tăng nhanh nhất, kể cả quảng cáo, và DHC
+    assert done == {"1", "7", "51"}  # 2 video đối thủ vượt trội nhất và DHC
     assert (count(app, "queue"), count(app, "scenes"), count(app, "scripts")) == (0, 9, 1)
     assert len(app.gemini.prompts) == 4
 

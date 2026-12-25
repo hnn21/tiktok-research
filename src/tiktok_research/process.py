@@ -86,14 +86,16 @@ def has_file(videos_dir: Path, video_id: str) -> bool:
 
 
 def workable(
-    conn: sqlite3.Connection, settings: Settings, videos_dir: Path, now: datetime
+    conn: sqlite3.Connection, settings: Settings, videos_dir: Path, now: datetime,
+    part: str | None = None,
 ) -> list[sqlite3.Row]:
-    """Video đang chờ, tới giờ và còn đủ hạn mức tháng để làm ngay."""
+    """Video đang chờ, tới giờ và còn đủ hạn mức tháng để làm ngay. Không nêu part thì lấy cả ba phần."""
     room, downloads = ai_room(conn, settings, now), affordable(conn, settings, now)
     result = []
     for row in conn.execute(
         "SELECT video_id, url FROM queue WHERE status='waiting'"
-        " AND (next_try_at IS NULL OR next_try_at<=?) ORDER BY added_at, rowid", (iso(now),),
+        " AND (next_try_at IS NULL OR next_try_at<=?) AND part=COALESCE(?, part)"
+        " ORDER BY added_at, rowid", (iso(now), part),
     ).fetchall():
         if len(result) >= room:
             break
@@ -188,9 +190,9 @@ def download(
 def process(
     conn: sqlite3.Connection, source, gemini, settings: Settings,
     terms: list[tuple[str, str]], videos_dir: Path, now: datetime,
-    progress: Progress = lambda done, total: None,
+    progress: Progress = lambda done, total: None, part: str | None = None,
 ) -> dict[str, int]:
-    rows = workable(conn, settings, videos_dir, now)
+    rows = workable(conn, settings, videos_dir, now, part)
     ids = [r["video_id"] for r in rows]
     progress(0, len(rows))
     download(conn, source, settings, [r for r in rows if not has_file(videos_dir, r["video_id"])],

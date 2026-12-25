@@ -8,14 +8,14 @@ from tiktok_research import ideas, jobs, market
 from tiktok_research.experiments import add_from_idea, added_ideas, idea_key
 from tiktok_research.intake import redo
 from tiktok_research.report import build_workbook
-from tiktok_research.schema import Hook
-from tiktok_research.tracking import active_categories, competitors
+from tiktok_research.tracking import active_categories, channel_list
 from tiktok_research.web.common import Conn, Form, go, missing_keys, page, root_of
 from tiktok_research.web.routes.runs import launch
 
 router = APIRouter()
 VIEWS = ("trending", "top", "doi-thu")
-FILTERS = ("q", "nguon", "nhip", "kenh", "nhom", "hook", "muc", "qc", "xep", "gop", "k", "ngay")
+FILTERS = ("q", "nguon", "nhip", "kenh", "nhom", "sp", "moi", "tru", "goc", "hook", "muc", "qc", "xep",
+           "k", "ngay", "bang")
 
 
 def period(request: Request, conn) -> tuple[date, int, list[date]]:
@@ -32,7 +32,8 @@ def period(request: Request, conn) -> tuple[date, int, list[date]]:
 def home(request: Request, conn: Conn):
     if not conn.execute("SELECT 1 FROM videos LIMIT 1").fetchone():
         return page(
-            request, conn, "welcome.html", "report", competitor_count=len(competitors(conn)),
+            request, conn, "welcome.html", "report",
+            competitor_count=sum(c["active"] for c in channel_list(conn)),
             keys_ready=not missing_keys(request),
             startup=request.app.state.startup_messages,
         )
@@ -62,36 +63,42 @@ def home(request: Request, conn: Conn):
     )
 
 
-def matching(request: Request, conn) -> tuple[dict, list[dict], int]:
-    at, k, _ = period(request, conn)
+def filters(request: Request, at: date, k: int) -> dict[str, str]:
     f = {name: request.query_params.get(name, "") for name in FILTERS}
-    f |= {"k": str(k), "ngay": at.isoformat()}
-    return f, market.search(market.load(conn, at, k), f), k
+    return f | {"k": str(k), "ngay": at.isoformat()}
 
 
 @router.get("/tra-cuu")
 def search(request: Request, conn: Conn):
-    f, videos, k = matching(request, conn)
-    at, _, days = period(request, conn)
+    at, k, days = period(request, conn)
+    f = filters(request, at, k)
     everything = market.load(conn, at, k)
+    whole = f | dict.fromkeys(dict(market.TREE), "")  # bộ lọc ở trên, chưa chọn nhóm nào trong cây
+    every, videos = market.search(everything, whole), market.search(everything, f)
+    scripts = [v for v in videos if v["analysis"]]
+    products = {market.normal(p): p for v in everything for p in v["products"]}
     return page(
-        request, conn, "search.html", "search", f=f, videos=videos, k=k, at=at, days=days,
-        total=market.totals(videos), channels=sorted({v["channel"] for v in everything}),
-        categories=[*active_categories(conn), "Khác", market.UNSORTED], hooks=Hook.__args__,
-        sources=market.SOURCES, paces=market.PACES, sorts=market.SORTS, groups=market.GROUPS,
-        rows=market.group(videos, f["gop"]) if f["gop"] in market.GROUPS else None,
+        request, conn, "search.html", "search", f=f, whole=whole, k=k, at=at, days=days,
+        videos=scripts if f["bang"] == "kich-ban" else videos, counts=(len(videos), len(scripts)),
+        total=market.totals(every), fresh=sum(v["fresh"] for v in every),
+        rows=market.tree(every, f), picked=[f[key] for key, _ in market.TREE if f[key]],
+        channels=sorted({v["channel"] for v in everything}), products=sorted(products.values()),
+        categories=[*active_categories(conn), "Khác", market.UNSORTED],
+        sources=market.SOURCES, paces=market.PACES, sorts=market.SORTS,
+        script_text=market.script_text,
     )
 
 
 @router.get("/tra-cuu/excel")
 def excel(request: Request, conn: Conn):
-    f, videos, k = matching(request, conn)
+    at, k, _ = period(request, conn)
+    videos = market.search(market.load(conn, at, k), filters(request, at, k))
     buffer = BytesIO()
     build_workbook(videos, k).save(buffer)
     return Response(
         buffer.getvalue(),
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        headers={"Content-Disposition": f'attachment; filename="video-tiktok-{f["ngay"]}.xlsx"'},
+        headers={"Content-Disposition": f'attachment; filename="video-tiktok-{at}.xlsx"'},
     )
 
 
@@ -110,7 +117,8 @@ def video(request: Request, conn: Conn, video_id: str):
         "SELECT COUNT(*) FROM analysis_history WHERE video_id=?", (video_id,)
     ).fetchone()[0]
     return page(
-        request, conn, "video.html", "search", v=v, versions=versions,
+        request, conn, "video.html", "search", v=v,
+        why_not=ideas.why_not(v) if v["analysis"] else "", versions=versions,
         peak=max(h["per_day"] for h in v["history"]) or 1,
         cost=g.video_cost(v["duration"]) + request.app.state.settings.data.usd_per_download,
     )
@@ -121,6 +129,30 @@ def analyse_video(conn: Conn, video_id: str, form: Form):
     video_or_404(conn, video_id)
     redo(conn, video_id, jobs.utcnow())
     return go(f"/video/{video_id}", "nap-lai")
+
+
+@router.post("/video/{video_id}/mau")
+def mark_sample(conn: Conn, video_id: str, form: Form):
+    if not video_or_404(conn, video_id)["analysis"]:
+        raise HTTPException(404)
+    ideas.mark(conn, video_id, form.get("note", "").strip()[:500], jobs.utcnow())
+    return go(f"/video/{video_id}", "mau-luu")
+
+
+@router.post("/video/{video_id}/bo-mau")
+def unmark_sample(conn: Conn, video_id: str, form: Form):
+    ideas.unmark(conn, video_id)
+    return go(f"/video/{video_id}", "mau-bo")
+
+
+@router.get("/kich-ban-mau")
+def samples(request: Request, conn: Conn):
+    videos = [v for v in market.load(conn, hidden=True) if v["sample"] and v["analysis"]]
+    videos.sort(key=lambda v: v["sample"]["marked_at"], reverse=True)
+    return page(
+        request, conn, "samples.html", "samples", videos=videos, why_not=ideas.why_not,
+        script_text=market.script_text,
+    )
 
 
 @router.get("/kich-ban")

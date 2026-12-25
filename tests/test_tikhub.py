@@ -20,7 +20,7 @@ def aweme(video_id, username="a", days=5, views=100, **extra):
     return {
         "aweme_id": video_id, "desc": f"caption {video_id} #dhc",
         "create_time": int((NOW - timedelta(days=days)).timestamp()),
-        "author": {"unique_id": username}, "music": {"title": "nhạc"},
+        "author": {"unique_id": username, "uid": "99", "nickname": f"Kênh {username}"}, "music": {"title": "nhạc"},
         "text_extra": [{"hashtag_name": "dhc"}, {"hashtag_name": ""}],
         "statistics": {"play_count": views, "digg_count": 5, "comment_count": 1,
                        "share_count": 2, "collect_count": 3},
@@ -65,6 +65,7 @@ def test_video_is_read_like_the_other_source():
     item = to_item(aweme("1", "Hang.B", commerce_info={"ad_source": 1}, is_top=1))
     assert (item["id"], item["authorMeta"]["name"]) == ("1", "Hang.B")
     assert item["webVideoUrl"] == link("1", "Hang.B")
+    assert (item["authorMeta"]["id"], item["authorMeta"]["nickName"]) == ("99", "Kênh Hang.B")
     assert item["videoMeta"]["duration"] == pytest.approx(18.367)
     assert (item["isAd"], item["isPinned"], item["isSlideshow"]) == (True, True, False)
     assert [h["name"] for h in item["hashtags"]] == ["dhc"]
@@ -74,12 +75,12 @@ def test_video_is_read_like_the_other_source():
 def test_channels_are_scanned_with_pages_and_without_pinned_videos():
     first = {"aweme_list": [aweme(str(i)) for i in range(1, 18)]
              + [aweme(str(i), is_top=1) for i in range(90, 93)], "has_more": 1, "max_cursor": 77}
-    second = {"aweme_list": [aweme(str(i)) for i in range(20, 30)], "has_more": 1, "max_cursor": 88}
+    second = {"aweme_list": [aweme(str(i)) for i in range(20, 44)], "has_more": 1, "max_cursor": 88}
     fake = FakeTikHub(a=[first, second], own={"aweme_list": None})
     conn = fresh_db()
     failures = collect(conn, gateway(fake), TIKHUB, CHANNELS, NOW)
     assert list(failures) == ["own"]
-    assert conn.execute("SELECT COUNT(*) FROM videos").fetchone()[0] == 20
+    assert conn.execute("SELECT COUNT(*) FROM videos").fetchone()[0] == 40
     assert [r.url.params["max_cursor"] for r in fake.requests] == ["0", "77", "0"]
     assert fake.requests[0].headers["authorization"] == "Bearer khoa"
     assert spent(conn, "apify", NOW) == 0

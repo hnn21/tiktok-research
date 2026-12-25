@@ -30,19 +30,40 @@ Dữ liệu:
 """
 
 
+def mark(conn: sqlite3.Connection, video_id: str, note: str, now: datetime) -> None:
+    """Đánh dấu Kịch bản mẫu; đánh dấu lại thì chỉ sửa lý do."""
+    with conn:
+        conn.execute(
+            "INSERT INTO samples VALUES(?,?,?) ON CONFLICT(video_id) DO UPDATE SET note=excluded.note",
+            (video_id, note, iso(now)),
+        )
+
+
+def unmark(conn: sqlite3.Connection, video_id: str) -> None:
+    with conn:
+        conn.execute("DELETE FROM samples WHERE video_id=?", (video_id,))
+
+
+def why_not(video: dict) -> str:
+    """Lý do video không được dùng để AI viết kịch bản; trống là dùng được."""
+    if "DHC" in video["sources"]:
+        return "video của DHC"
+    banned = any(r["level"] == "không dùng" for r in video["analysis"]["risks"])
+    return "có nội dung bị cấm dùng" if banned else ""
+
+
 def sources(conn: sqlite3.Connection) -> list[dict]:
-    """Video thị trường không có nội dung bị cấm dùng làm mẫu; ưu tiên video đang trending."""
-    videos = [
-        v for v in load(conn, k=30)
-        if v["analysis"] and "DHC" not in v["sources"]
-        and not any(r["level"] == "không dùng" for r in v["analysis"]["risks"])
-    ]
-    return sorted(ordered(videos, "per_day"), key=lambda v: not v["trending"])[:MAX_SOURCES]
+    """Video thị trường để học; Kịch bản mẫu đứng trước, rồi tới video đang trending."""
+    videos = [v for v in load(conn, k=30) if v["analysis"] and not why_not(v)]
+    return sorted(
+        ordered(videos, "per_day"), key=lambda v: (not v["sample"], not v["trending"])
+    )[:MAX_SOURCES]
 
 
 def is_new(conn: sqlite3.Connection) -> bool:
     return bool(conn.execute(
-        "SELECT 1 FROM analyses WHERE created_at>COALESCE((SELECT MAX(created_at) FROM scripts),'')"
+        "SELECT 1 FROM (SELECT created_at FROM analyses UNION ALL SELECT marked_at FROM samples)"
+        " WHERE created_at>COALESCE((SELECT MAX(created_at) FROM scripts),'')"
         " OR NOT EXISTS(SELECT 1 FROM scripts)"
     ).fetchone())
 

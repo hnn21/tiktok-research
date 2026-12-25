@@ -161,3 +161,24 @@ def test_wrong_key_stops_the_run_and_keeps_the_queue(tmp_path):
     with pytest.raises(RuntimeError, match="GEMINI_API_KEY"):
         run(conn, FakeApify(), FakeGemini(denied), tmp_path)
     assert (state(conn)["status"], state(conn)["attempts"]) == ("waiting", 0)
+
+
+def test_each_part_only_works_on_its_own_videos(tmp_path):
+    conn = fresh_db()
+    for video_id, part in (("1", "kenh"), ("2", "top"), ("3", "link")):
+        enqueue(conn, video_id, link(video_id), NOW, part)
+    process(conn, FakeApify(), FakeGemini(GOOD), SETTINGS, TERMS, tmp_path, NOW, part="top")
+    assert conn.execute("SELECT id, part FROM videos").fetchall()[0][:] == ("2", "top")
+    assert {r[0] for r in conn.execute("SELECT video_id FROM queue")} == {"1", "3"}
+    redo(conn, "2", NOW)  # bóc lại thì video vẫn thuộc phần cũ
+    assert state(conn, "2")["part"] == "top"
+    run(conn, FakeApify(), FakeGemini(GOOD), tmp_path)
+    assert not conn.execute("SELECT 1 FROM queue").fetchone()
+
+
+def test_pillar_and_angle_are_saved_with_the_script(tmp_path):
+    conn, gemini = queued("1"), FakeGemini(GOOD)
+    run(conn, FakeApify(), gemini, tmp_path)
+    saved = json.loads(conn.execute("SELECT result_json FROM analyses").fetchone()[0])
+    assert saved["content_pillar"] == "Kiến thức chăm sóc" and saved["content_angle"]
+    assert "Review và trải nghiệm" in gemini.prompts[0]
